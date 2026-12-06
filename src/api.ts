@@ -11,6 +11,7 @@ import type {
   ProfileAchievement,
   ScannedGame,
   Session,
+  RunningGame,
   Stats,
   SteamGame,
   SyncOutcome,
@@ -36,6 +37,10 @@ export const api = {
   importGames: (items: ScannedGame[]) =>
     invoke<number>("import_games", { items }),
   removeGame: (id: number) => invoke<void>("remove_game", { id }),
+  setGameFavorite: (id: number, favorite: boolean) =>
+    invoke<Game>("set_game_favorite", { id, favorite }),
+  autostartEnabled: () => invoke<boolean>("autostart_enabled"),
+  setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
   updateGameAppid: (id: number, appid: number | null) =>
     invoke<Game>("update_game_appid", { id, appid }),
   scanGames: () => invoke<ScannedGame[]>("scan_games"),
@@ -43,7 +48,10 @@ export const api = {
   importSteamGames: (items: SteamGame[]) =>
     invoke<number>("import_steam_games", { items }),
   resolveMissingArtwork: () => invoke<number>("resolve_missing_artwork"),
+  refreshLibraryArtwork: () => invoke<number>("refresh_library_artwork"),
   launchGame: (id: number) => invoke<void>("launch_game", { id }),
+  runningGames: () => invoke<RunningGame[]>("running_games"),
+  stopGame: (id: number) => invoke<void>("stop_game", { id }),
 
   listAchievements: (gameId: number) =>
     invoke<Achievement[]>("list_achievements", { gameId }),

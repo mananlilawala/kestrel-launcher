@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
-import type { Achievement, CatalogueGameDetails, Game } from "../types";
+import type {
+  Achievement,
+  CatalogueGameDetails,
+  Game,
+  RunningGame,
+} from "../types";
 import { formatDate, formatPlaytime } from "../format";
 import {
   AchievementIcon,
@@ -12,6 +17,8 @@ import { CatalogueImage } from "../components/CatalogueImage";
 
 interface GameDetailProps {
   gameId: number;
+  running: RunningGame | null;
+  onStop: (id: number) => void | Promise<void>;
   onBack: () => void;
   onChanged: () => void | Promise<void>;
   notify: (message: string) => void;
@@ -33,6 +40,8 @@ function sanitizeAboutHtml(raw: string): string {
 
 export default function GameDetail({
   gameId,
+  running,
+  onStop,
   onBack,
   onChanged,
   notify,
@@ -255,6 +264,36 @@ export default function GameDetail({
     }
   }
 
+  async function toggleFavorite() {
+    if (!game) return;
+    try {
+      const updated = await api.setGameFavorite(game.id, !game.favorite);
+      setGame(updated);
+      await onChanged();
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
+  async function removeFromLibrary() {
+    if (!game) return;
+    if (
+      !window.confirm(
+        `Remove “${game.title}” from your library?\n\nIts playtime, sessions and achievements are deleted from Kestrel. The game files on disk are not touched.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await api.removeGame(game.id);
+      await onChanged();
+      notify(`${game.title} removed from library`);
+      onBack();
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
   if (!game) {
     return (
       <div className="page">
@@ -292,6 +331,12 @@ export default function GameDetail({
         <div className="detail-hero-bar">
           <div className="detail-hero-meta">
             <span>
+              {running && (
+                <span className="playing-chip">
+                  <span className="live-dot" aria-hidden="true" />
+                  Playing now
+                </span>
+              )}
               {formatPlaytime(game.totalSeconds)} played · {game.playCount} session
               {game.playCount === 1 ? "" : "s"}
             </span>
@@ -306,14 +351,24 @@ export default function GameDetail({
           <div className="detail-hero-actions">
             {isLinked ? (
               <>
-                <button
-                  type="button"
-                  className="btn primary"
-                  onClick={play}
-                  disabled={launching}
-                >
-                  {launching ? "Launching…" : "▶ Play"}
-                </button>
+                {running ? (
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => void onStop(game.id)}
+                  >
+                    ■ Stop
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={play}
+                    disabled={launching}
+                  >
+                    {launching ? "Launching…" : "▶ Play"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn ghost"
@@ -331,6 +386,16 @@ export default function GameDetail({
                 Link .exe to Play
               </button>
             )}
+            <button type="button" className="btn ghost" onClick={() => void toggleFavorite()}>
+              {game.favorite ? "★ Favorited" : "☆ Favorite"}
+            </button>
+            <button
+              type="button"
+              className="btn ghost danger"
+              onClick={() => void removeFromLibrary()}
+            >
+              Remove
+            </button>
           </div>
         </div>
       </section>

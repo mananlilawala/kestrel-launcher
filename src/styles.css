@@ -596,6 +596,48 @@ h3 {
   color: rgba(255, 255, 255, 0.55);
 }
 
+.gbadge--playing {
+  color: #b7f7c9;
+  border-color: rgba(120, 240, 160, 0.45);
+  background: rgba(12, 40, 24, 0.72);
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.6);
+  animation: live-pulse 1.8s ease-out infinite;
+  flex: none;
+}
+
+@keyframes live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(74, 222, 128, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
+  }
+}
+
+.playing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(74, 222, 128, 0.12);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  color: #b7f7c9;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .game-card-stats {
   position: absolute;
   left: 12px;
@@ -621,6 +663,131 @@ h3 {
   width: 15px;
   height: 15px;
   opacity: 0.94;
+}
+
+.library-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 4px 0 20px;
+  flex-wrap: wrap;
+}
+
+.filter-chips {
+  display: inline-flex;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+
+.chip {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.chip:hover {
+  color: var(--text);
+}
+
+.chip.is-on {
+  background: var(--accent);
+  color: #17120c;
+}
+
+.sort-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.continue {
+  margin-bottom: 26px;
+}
+
+.continue-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.continue-head h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.01em;
+}
+
+.continue-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(168px, 186px);
+  gap: 14px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+}
+
+.gc-star {
+  position: absolute;
+  right: 10px;
+  bottom: 34px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(14, 14, 18, 0.66);
+  backdrop-filter: blur(10px);
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.gc-star svg {
+  width: 15px;
+  height: 15px;
+}
+
+.gc-star:hover {
+  color: #ffd479;
+  border-color: rgba(255, 212, 121, 0.5);
+}
+
+.gc-star.is-on {
+  color: #ffd479;
+  border-color: rgba(255, 212, 121, 0.55);
+}
+
+.gc-star.is-on svg {
+  fill: currentColor;
+}
+
+.btn.danger {
+  color: #ff8f8f;
+  border-color: rgba(255, 120, 120, 0.35);
+}
+
+.btn.danger:hover {
+  background: rgba(255, 90, 90, 0.14);
+  border-color: rgba(255, 120, 120, 0.6);
+  color: #ffb3b3;
 }
 
 .game-card-progress {

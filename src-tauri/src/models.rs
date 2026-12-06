@@ -26,6 +26,7 @@ pub struct Game {
     pub play_count: i64,
     pub achievement_count: i64,
     pub unlocked_count: i64,
+    pub favorite: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,6 +54,24 @@ pub struct Session {
     pub started_at: i64,
     pub ended_at: i64,
     pub seconds: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunningGame {
+    pub game_id: i64,
+    pub started_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnlockedAchievement {
+    pub api_name: String,
+    pub title: String,
+    pub description: String,
+    pub icon_url: Option<String>,
+    pub global_percent: Option<f64>,
+    pub unlock_time: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

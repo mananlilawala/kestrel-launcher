@@ -20,6 +20,7 @@ export interface Game {
   playCount: number;
   achievementCount: number;
   unlockedCount: number;
+  favorite: boolean;
 }
 
 export interface Achievement {
@@ -76,6 +77,20 @@ export interface SteamGame {
   title: string;
   exePath: string;
   installDir: string;
+}
+
+export interface RunningGame {
+  gameId: number;
+  startedAt: number;
+}
+
+export interface UnlockedAchievement {
+  apiName: string;
+  title: string;
+  description: string;
+  iconUrl: string | null;
+  globalPercent: number | null;
+  unlockTime: number | null;
 }
 
 export interface DayActivity {

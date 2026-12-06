@@ -71,6 +71,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
 
     // Profile fields added after the first release; harmless to run every launch.
     ensure_column(conn, "profiles", "avatar", "TEXT")?;
+    ensure_column(conn, "games", "favorite", "INTEGER NOT NULL DEFAULT 0")?;
     ensure_column(conn, "profiles", "bio", "TEXT NOT NULL DEFAULT ''")?;
 
     Ok(())

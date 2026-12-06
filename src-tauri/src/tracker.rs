@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::{Child, Command};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -7,11 +7,26 @@ use std::time::Duration;
 use rusqlite::{params, Connection};
 use tauri::{AppHandle, Emitter};
 
+use crate::models::RunningGame;
+use crate::process;
+
 /// Games Kestrel spawned itself. The background watcher uses this to avoid
 /// recording a second session for a launch this module already times.
 fn managed() -> &'static Mutex<HashSet<i64>> {
     static MANAGED: OnceLock<Mutex<HashSet<i64>>> = OnceLock::new();
     MANAGED.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Every game currently known to be running, Kestrel-launched or not, so the UI
+/// can offer Stop and the unlock watcher knows what to scan.
+fn registry() -> &'static Mutex<HashMap<i64, RunningEntry>> {
+    static RUNNING: OnceLock<Mutex<HashMap<i64, RunningEntry>>> = OnceLock::new();
+    RUNNING.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+struct RunningEntry {
+    pid: u32,
+    started_at: i64,
 }
 
 pub fn is_managed(game_id: i64) -> bool {
@@ -28,6 +43,53 @@ fn set_managed(game_id: i64, value: bool) {
         } else {
             set.remove(&game_id);
         }
+    }
+}
+
+pub fn register(game_id: i64, pid: u32, started_at: i64) {
+    if let Ok(mut map) = registry().lock() {
+        map.insert(game_id, RunningEntry { pid, started_at });
+    }
+}
+
+pub fn unregister(game_id: i64) {
+    if let Ok(mut map) = registry().lock() {
+        map.remove(&game_id);
+    }
+}
+
+pub fn running_games() -> Vec<RunningGame> {
+    let mut out: Vec<RunningGame> = registry()
+        .lock()
+        .map(|map| {
+            map.iter()
+                .map(|(id, entry)| RunningGame {
+                    game_id: *id,
+                    started_at: entry.started_at,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by_key(|game| game.started_at);
+    out
+}
+
+/// Ends the tracked process. The monitor thread (or the watcher) finalizes the
+/// session right after the process disappears, so playtime is still recorded.
+pub fn stop(game_id: i64) -> Result<(), String> {
+    let pid = registry()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&game_id).map(|entry| entry.pid));
+
+    let Some(pid) = pid else {
+        return Err("That game is not running under Kestrel.".into());
+    };
+
+    if process::terminate_pid(pid) {
+        Ok(())
+    } else {
+        Err("Kestrel could not stop that process (it may have already exited).".into())
     }
 }
 
@@ -63,6 +125,8 @@ pub fn start(
         .unwrap_or_default();
 
     let started_at = chrono::Utc::now().timestamp();
+    register(game_id, child.id(), started_at);
+
     {
         let conn = db.lock().unwrap_or_else(|e| e.into_inner());
         let _ = conn.execute(
@@ -78,7 +142,7 @@ pub fn start(
 
     let handle = app.clone();
     std::thread::spawn(move || {
-        monitor(child, exe_name, exe, work_dir, db, handle, game_id, started_at);
+        monitor(child, exe_name, db, handle, game_id, started_at);
     });
 
     Ok(())
@@ -87,21 +151,14 @@ pub fn start(
 fn monitor(
     mut child: Child,
     exe_name: String,
-    exe_path: String,
-    work_dir: String,
     db: Arc<Mutex<Connection>>,
     app: AppHandle,
     game_id: i64,
     started_at: i64,
 ) {
     // Poll cheaply: 3s ticks, and only while this session is alive.
-    let mut tick = 0u32;
     loop {
         std::thread::sleep(Duration::from_secs(3));
-        tick += 1;
-        if tick % 2 == 0 {
-            sync_local_during_session(&db, &app, game_id, &exe_path, &work_dir);
-        }
         match child.try_wait() {
             Ok(Some(_)) => {
                 // Some games relaunch themselves or spawn a second process.
@@ -115,8 +172,6 @@ fn monitor(
             Err(_) => break,
         }
     }
-
-    sync_local_during_session(&db, &app, game_id, &exe_path, &work_dir);
 
     let ended_at = chrono::Utc::now().timestamp();
     let seconds = (ended_at - started_at).max(1);
@@ -138,72 +193,7 @@ fn monitor(
         serde_json::json!({ "gameId": game_id, "seconds": seconds }),
     );
 
+    unregister(game_id);
     // Hand the game back to the watcher for the next (possibly external) launch.
     set_managed(game_id, false);
-}
-
-fn sync_local_during_session(
-    db: &Arc<Mutex<Connection>>,
-    app: &AppHandle,
-    game_id: i64,
-    exe_path: &str,
-    work_dir: &str,
-) {
-    let (appid, include_steam) = {
-        let conn = db.lock().unwrap_or_else(|e| e.into_inner());
-        let appid: Option<i64> = conn
-            .query_row("SELECT appid FROM games WHERE id = ?1", [game_id], |row| {
-                row.get(0)
-            })
-            .ok()
-            .flatten();
-        let include_steam = conn
-            .query_row(
-                "SELECT value FROM settings WHERE key = 'enable_steam_achievements'",
-                [],
-                |row| row.get::<_, String>(0),
-            )
-            .ok()
-            .map(|v| v != "false" && v != "0")
-            .unwrap_or(true);
-        (appid, include_steam)
-    };
-
-    let Some(appid) = appid else {
-        return;
-    };
-
-    let unlocks = crate::achievements::scan_local_unlocks(
-        appid,
-        Some(exe_path),
-        Some(work_dir),
-        include_steam,
-    );
-    if unlocks.is_empty() {
-        return;
-    }
-
-    let mut changed = false;
-    {
-        let conn = db.lock().unwrap_or_else(|e| e.into_inner());
-        for u in unlocks {
-            if let Ok(updated) = conn.execute(
-                "UPDATE achievements
-                 SET unlocked = 1, unlock_time = COALESCE(unlock_time, ?1)
-                 WHERE game_id = ?2 AND UPPER(api_name) = UPPER(?3) AND unlocked = 0",
-                params![u.unlock_time, game_id, u.name],
-            ) {
-                if updated > 0 {
-                    changed = true;
-                }
-            }
-        }
-    }
-
-    if changed {
-        let _ = app.emit(
-            "achievements-updated",
-            serde_json::json!({ "gameId": game_id }),
-        );
-    }
 }

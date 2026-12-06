@@ -70,13 +70,15 @@ fn row_to_game(row: &rusqlite::Row<'_>) -> rusqlite::Result<Game> {
         play_count: row.get(9)?,
         achievement_count: row.get(10)?,
         unlocked_count: row.get(11)?,
+        favorite: row.get::<_, i64>(12)? != 0,
     })
 }
 
 const GAME_COLUMNS: &str = "g.id, g.title, g.exe_path, g.install_dir, g.appid, g.cover_url, g.added_at,
     g.last_played_at, g.total_seconds, g.play_count,
     (SELECT COUNT(*) FROM achievements a WHERE a.game_id = g.id) AS achievement_count,
-    (SELECT COUNT(*) FROM achievements a WHERE a.game_id = g.id AND a.unlocked = 1) AS unlocked_count";
+    (SELECT COUNT(*) FROM achievements a WHERE a.game_id = g.id AND a.unlocked = 1) AS unlocked_count,
+    g.favorite";
 
 fn fetch_game(conn: &Connection, id: i64) -> Res<Game> {
     conn.query_row(
@@ -385,37 +387,109 @@ pub fn import_steam_games(state: State<AppState>, items: Vec<SteamGame>) -> Res<
     Ok(added)
 }
 
+/// Background top-up: finds Steam App IDs for entries that have none, then stores
+/// Steam's current portrait art for them. Runs once per launch.
 #[tauri::command]
 pub async fn resolve_missing_artwork(app: AppHandle, state: State<'_, AppState>) -> Res<usize> {
-    let missing: Vec<(i64, String)> = {
+    refresh_artwork_inner(app, state, false).await
+}
+
+/// Manual "Refresh artwork" action: re-fetches art for every game, which also
+/// upgrades covers saved as the old flat Steam URLs.
+#[tauri::command]
+pub async fn refresh_library_artwork(app: AppHandle, state: State<'_, AppState>) -> Res<usize> {
+    refresh_artwork_inner(app, state, true).await
+}
+
+async fn refresh_artwork_inner(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    force: bool,
+) -> Res<usize> {
+    let (unmatched, mut targets) = {
         let conn = lock(&state);
         let profile = active_profile(&conn);
         let mut stmt = conn
             .prepare(
-                "SELECT id, title FROM games WHERE profile_id = ?1 AND appid IS NULL LIMIT 80",
+                "SELECT id, title, appid, cover_url FROM games WHERE profile_id = ?1 ORDER BY id",
             )
             .map_err(err)?;
         let rows = stmt
-            .query_map([profile], |row| Ok((row.get(0)?, row.get(1)?)))
+            .query_map([profile], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            })
             .map_err(err)?;
-        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?
+
+        let mut unmatched: Vec<(i64, String)> = Vec::new();
+        let mut targets: Vec<(i64, i64)> = Vec::new();
+        for row in rows.flatten() {
+            let (id, title, appid, cover) = row;
+            match appid {
+                None => {
+                    if unmatched.len() < 120 {
+                        unmatched.push((id, title));
+                    }
+                }
+                Some(appid) => {
+                    let stale = force
+                        || cover
+                            .as_deref()
+                            .map(|url| !url.contains("store_item_assets"))
+                            .unwrap_or(true);
+                    if stale {
+                        targets.push((id, appid));
+                    }
+                }
+            }
+        }
+        (unmatched, targets)
     };
 
     let mut updated = 0usize;
-    for (id, title) in missing {
+
+    // Name -> App ID, using the same matching the catalogue page uses.
+    let mut matched: Vec<(i64, i64)> = Vec::new();
+    for (id, title) in unmatched {
         let Some(appid) = match_steam_appid(&title).await else {
             continue;
         };
-        let cover = steam_cover(appid);
         let conn = lock(&state);
         if conn
             .execute(
-                "UPDATE games SET appid = ?1, cover_url = ?2 WHERE id = ?3 AND appid IS NULL",
-                params![appid, cover, id],
+                "UPDATE games SET appid = ?1 WHERE id = ?2 AND appid IS NULL",
+                params![appid, id],
             )
             .is_ok()
         {
+            matched.push((id, appid));
             updated += 1;
+        }
+    }
+    targets.extend(matched);
+
+    // App ID -> the portrait art Steam currently serves for it.
+    if !targets.is_empty() {
+        let appids: Vec<i64> = targets.iter().map(|(_, appid)| *appid).collect();
+        let posters = catalogue::fetch_posters(&appids).await;
+        let conn = lock(&state);
+        for (id, appid) in targets {
+            let Some(poster) = posters.get(&appid) else {
+                continue;
+            };
+            if conn
+                .execute(
+                    "UPDATE games SET cover_url = ?1 WHERE id = ?2",
+                    params![poster, id],
+                )
+                .is_ok()
+            {
+                updated += 1;
+            }
         }
     }
 
@@ -625,6 +699,89 @@ pub fn remove_game(state: State<AppState>, id: i64) -> Res<()> {
 }
 
 #[tauri::command]
+pub fn set_game_favorite(state: State<AppState>, id: i64, favorite: bool) -> Res<Game> {
+    let conn = lock(&state);
+    conn.execute(
+        "UPDATE games SET favorite = ?1 WHERE id = ?2",
+        params![favorite as i64, id],
+    )
+    .map_err(err)?;
+    fetch_game(&conn, id)
+}
+
+// ----------------------------------------------------------------- startup
+
+const AUTOSTART_VALUE: &str = "Kestrel";
+
+#[cfg(windows)]
+fn autostart_key() -> &'static str {
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
+}
+
+/// Reads the per-user Run key directly; no background service, no extra crate.
+#[tauri::command]
+pub fn autostart_enabled() -> bool {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("reg")
+            .args(["query", autostart_key(), "/v", AUTOSTART_VALUE])
+            .output()
+            .map(|out| out.status.success())
+            .unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Writes/removes a Run entry that launches Kestrel with `--minimized`, so a
+/// login start leaves it in the tray instead of opening over the desktop.
+#[tauri::command]
+pub fn set_autostart(enabled: bool) -> Res<bool> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        if enabled {
+            let exe = std::env::current_exe().map_err(err)?;
+            let command = format!("\"{}\" --minimized", exe.display());
+            let status = std::process::Command::new("reg")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args([
+                    "add",
+                    autostart_key(),
+                    "/v",
+                    AUTOSTART_VALUE,
+                    "/t",
+                    "REG_SZ",
+                    "/d",
+                    &command,
+                    "/f",
+                ])
+                .status()
+                .map_err(|e| format!("Could not update startup settings: {e}"))?;
+            if !status.success() {
+                return Err("Windows rejected the startup entry.".into());
+            }
+        } else {
+            let _ = std::process::Command::new("reg")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args(["delete", autostart_key(), "/v", AUTOSTART_VALUE, "/f"])
+                .status();
+        }
+
+        Ok(autostart_enabled())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = enabled;
+        Err("Start with Windows is only available on Windows.".into())
+    }
+}
+
+#[tauri::command]
 pub async fn update_game_appid(
     state: State<'_, AppState>,
     id: i64,
@@ -671,6 +828,16 @@ pub async fn scan_games(state: State<'_, AppState>) -> Res<Vec<ScannedGame>> {
         .into_iter()
         .filter(|game| !existing.contains(&game.exe_path.to_lowercase()))
         .collect())
+}
+
+#[tauri::command]
+pub fn running_games() -> Res<Vec<RunningGame>> {
+    Ok(tracker::running_games())
+}
+
+#[tauri::command]
+pub fn stop_game(id: i64) -> Res<()> {
+    tracker::stop(id)
 }
 
 #[tauri::command]

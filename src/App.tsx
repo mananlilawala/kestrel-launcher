@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
-import type { Game, Profile } from "./types";
+import type { Game, Profile, RunningGame } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import Sidebar from "./components/Sidebar";
 import Home from "./pages/Home";
@@ -25,6 +25,7 @@ export default function App() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeId, setActiveId] = useState(0);
   const [games, setGames] = useState<Game[]>([]);
+  const [running, setRunning] = useState<RunningGame[]>([]);
   const [history, setHistory] = useState<Route[]>([{ page: "home" }]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
@@ -55,14 +56,16 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [profileList, id, gameList] = await Promise.all([
+      const [profileList, id, gameList, runningList] = await Promise.all([
         api.listProfiles(),
         api.activeProfileId(),
         api.listGames(),
+        api.runningGames(),
       ]);
       setProfiles(profileList);
       setActiveId(id);
       setGames(gameList);
+      setRunning(runningList);
     } catch (error) {
       notify(String(error));
     } finally {
@@ -74,11 +77,31 @@ export default function App() {
     void refresh();
   }, [refresh]);
 
+  const stopGame = useCallback(
+    async (id: number) => {
+      try {
+        await api.stopGame(id);
+        notify("Game stopped — session saved");
+        await refresh();
+      } catch (error) {
+        notify(String(error));
+      }
+    },
+    [notify, refresh]
+  );
+
   useEffect(() => {
     const pending = [
       listen("session-started", () => void refresh()),
       listen("session-ended", () => void refresh()),
       listen("library-updated", () => void refresh()),
+      listen<{ achievements?: Array<{ title: string }> }>(
+        "achievement-unlocked",
+        (event) => {
+          const first = event.payload?.achievements?.[0];
+          if (first) notify(`Achievement unlocked · ${first.title}`);
+        }
+      ),
     ];
     return () => {
       pending.forEach((item) =>
@@ -176,8 +199,10 @@ export default function App() {
           {route.page === "library" && (
             <Library
               games={games}
+              running={running}
               profile={activeProfile}
               onOpen={(id) => navigate({ page: "game", id })}
+              onStop={stopGame}
               onChanged={refresh}
               notify={notify}
             />
@@ -186,6 +211,8 @@ export default function App() {
           {route.page === "game" && (
             <GameDetail
               gameId={route.id}
+              running={running.find((item) => item.gameId === route.id) ?? null}
+              onStop={stopGame}
               onBack={() => navigate({ page: "library" })}
               onChanged={refresh}
               notify={notify}

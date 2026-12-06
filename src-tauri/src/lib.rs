@@ -6,6 +6,7 @@ mod models;
 mod process;
 mod scanner;
 mod tracker;
+mod unlockwatch;
 mod watcher;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,7 +52,9 @@ pub fn run() {
             app.manage(AppState { db: db_arc.clone() });
 
             // Start ultra-lightweight background game & achievement watcher
-            watcher::start(app.handle().clone(), db_arc);
+            watcher::start(app.handle().clone(), db_arc.clone());
+            // One owner for live unlock scans, shared by launcher and external sessions
+            unlockwatch::start(app.handle().clone(), db_arc);
 
             // System tray icon so closing the window keeps Kestrel in the tray at minimal RAM
             let open_item = MenuItem::with_id(app, "open", "Open Kestrel", true, None::<&str>)?;
@@ -86,6 +89,20 @@ pub fn run() {
             }
             tray_builder.build(app)?;
 
+            // Started by Windows at login: stay in the tray instead of stealing focus.
+            if std::env::args().any(|arg| arg == "--minimized") {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    for _ in 0..60 {
+                        if let Some(window) = handle.get_webview_window("main") {
+                            let _ = window.hide();
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    }
+                });
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -110,12 +127,18 @@ pub fn run() {
             commands::add_game,
             commands::import_games,
             commands::remove_game,
+            commands::set_game_favorite,
+            commands::autostart_enabled,
+            commands::set_autostart,
             commands::update_game_appid,
             commands::scan_games,
             commands::scan_steam_games,
             commands::import_steam_games,
             commands::resolve_missing_artwork,
+            commands::refresh_library_artwork,
             commands::launch_game,
+            commands::running_games,
+            commands::stop_game,
             commands::list_achievements,
             commands::sync_achievements,
             commands::scan_local_achievements,

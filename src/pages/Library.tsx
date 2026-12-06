@@ -1,22 +1,36 @@
 import { useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
-import type { Game, Profile, ScannedGame } from "../types";
+import type { Game, Profile, RunningGame, ScannedGame } from "../types";
 import GameCard from "../components/GameCard";
 import { formatPlaytime } from "../format";
 
+type Filter = "all" | "favorites";
+type SortOption = "recent" | "title" | "playtime" | "achievements";
+
+const SORT_LABELS: Record<SortOption, string> = {
+  recent: "Recently played",
+  title: "A–Z",
+  playtime: "Most played",
+  achievements: "Achievement progress",
+};
+
 interface LibraryProps {
   games: Game[];
+  running: RunningGame[];
   profile: Profile | null;
   onOpen: (id: number) => void;
+  onStop: (id: number) => void | Promise<void>;
   onChanged: () => void | Promise<void>;
   notify: (message: string) => void;
 }
 
 export default function Library({
   games,
+  running,
   profile,
   onOpen,
+  onStop,
   onChanged,
   notify,
 }: LibraryProps) {
@@ -26,14 +40,58 @@ export default function Library({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [importing, setImporting] = useState(false);
   const [steamBusy, setSteamBusy] = useState(false);
+  const [artBusy, setArtBusy] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sortBy, setSortBy] = useState<SortOption>("recent");
 
   const totalPlaytime = games.reduce((sum, game) => sum + game.totalSeconds, 0);
 
+  const continueGames = useMemo(() => {
+    return [...games]
+      .filter((game) => game.lastPlayedAt)
+      .sort((a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0))
+      .slice(0, 6);
+  }, [games]);
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return games;
-    return games.filter((game) => game.title.toLowerCase().includes(needle));
-  }, [games, query]);
+    const list = games.filter((game) => {
+      if (filter === "favorites" && !game.favorite) return false;
+      return !needle || game.title.toLowerCase().includes(needle);
+    });
+
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      switch (sortBy) {
+        case "title":
+          return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+        case "playtime":
+          return b.totalSeconds - a.totalSeconds;
+        case "achievements": {
+          const ratio = (game: Game) =>
+            game.achievementCount > 0 ? game.unlockedCount / game.achievementCount : -1;
+          return ratio(b) - ratio(a) || a.title.localeCompare(b.title);
+        }
+        default:
+          return (
+            (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0) ||
+            a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+          );
+      }
+    });
+    return sorted;
+  }, [games, query, filter, sortBy]);
+
+  const favorites = games.filter((game) => game.favorite).length;
+
+  async function toggleFavorite(game: Game) {
+    try {
+      await api.setGameFavorite(game.id, !game.favorite);
+      await onChanged();
+    } catch (error) {
+      notify(String(error));
+    }
+  }
 
   async function addManually() {
     try {
@@ -68,6 +126,24 @@ export default function Library({
       notify(String(error));
     } finally {
       setScanning(false);
+    }
+  }
+
+  async function refreshArtwork() {
+    setArtBusy(true);
+    notify("Fetching artwork from Steam by game name…");
+    try {
+      const updated = await api.refreshLibraryArtwork();
+      await onChanged();
+      notify(
+        updated > 0
+          ? `Artwork updated for ${updated} game${updated === 1 ? "" : "s"}`
+          : "Every game already has its current Steam artwork"
+      );
+    } catch (error) {
+      notify(String(error));
+    } finally {
+      setArtBusy(false);
     }
   }
 
@@ -182,6 +258,14 @@ export default function Library({
           >
             {steamBusy ? "Reading Steam…" : "Import from Steam"}
           </button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={refreshArtwork}
+            disabled={artBusy}
+          >
+            {artBusy ? "Fetching art…" : "Refresh artwork"}
+          </button>
           <button type="button" className="btn ghost" onClick={addManually}>
             Add game
           </button>
@@ -190,6 +274,63 @@ export default function Library({
           </button>
         </div>
       </header>
+
+      <div className="library-toolbar">
+        <div className="filter-chips" role="group" aria-label="Filter library">
+          <button
+            type="button"
+            className={`chip${filter === "all" ? " is-on" : ""}`}
+            onClick={() => setFilter("all")}
+          >
+            All games
+          </button>
+          <button
+            type="button"
+            className={`chip${filter === "favorites" ? " is-on" : ""}`}
+            onClick={() => setFilter("favorites")}
+          >
+            Favorites{favorites > 0 ? ` · ${favorites}` : ""}
+          </button>
+        </div>
+        <label className="sort-field">
+          <span className="subtle">Sort</span>
+          <select
+            className="ach-sort"
+            value={sortBy}
+            onChange={(event) => setSortBy(event.target.value as SortOption)}
+            aria-label="Sort library"
+          >
+            {(Object.keys(SORT_LABELS) as SortOption[]).map((key) => (
+              <option key={key} value={key}>
+                {SORT_LABELS[key]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {!query.trim() && filter === "all" && continueGames.length > 0 && (
+        <section className="continue">
+          <div className="continue-head">
+            <h2>Continue playing</h2>
+            <span className="subtle">Jump back into your recent games</span>
+          </div>
+          <div className="continue-row">
+            {continueGames.map((game, index) => (
+              <GameCard
+                key={game.id}
+                game={game}
+                index={index}
+                running={running.some((item) => item.gameId === game.id)}
+                onOpen={onOpen}
+                onPlay={playOrLink}
+                onStop={onStop}
+                onToggleFavorite={toggleFavorite}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {games.length === 0 ? (
         <div className="empty">
@@ -208,7 +349,11 @@ export default function Library({
           </div>
         </div>
       ) : filtered.length === 0 ? (
-        <p className="subtle pad">No games match “{query}”.</p>
+        <p className="subtle pad">
+          {filter === "favorites" && !query.trim()
+            ? "No favorites yet — star a game to pin it here."
+            : `No games match “${query}”.`}
+        </p>
       ) : (
         <div className="game-grid">
           {filtered.map((game, index) => (
@@ -216,8 +361,11 @@ export default function Library({
               key={game.id}
               game={game}
               index={index}
+              running={running.some((item) => item.gameId === game.id)}
               onOpen={onOpen}
               onPlay={playOrLink}
+              onStop={onStop}
+              onToggleFavorite={toggleFavorite}
             />
           ))}
         </div>

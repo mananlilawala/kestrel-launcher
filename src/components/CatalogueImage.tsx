@@ -36,20 +36,25 @@ export function CatalogueImage({
     };
 
     const provided = sources.filter(Boolean) as string[];
+    // Steam's current asset URLs (hashed store_item_assets paths) are the only
+    // ones that exist for modern titles, so try those before the legacy paths.
+    const assetFirst = provided.some((url) => url.includes("store_item_assets"));
 
     if (appid) {
       if (variant === "poster") {
         // Steam's portrait library art fits the tall card far better than a header.
         // Older titles predate library art, so fall back through header + capsule.
+        if (assetFirst) for (const url of provided) push(url);
         pushSteam("library_600x900.jpg", appid);
         pushSteam("library_600x900_2x.jpg", appid);
-        for (const url of provided) push(url);
+        if (!assetFirst) for (const url of provided) push(url);
         pushSteam("header.jpg", appid);
         pushSteam("capsule_616x353.jpg", appid);
         pushSteam("capsule_231x87.jpg", appid);
       } else if (variant === "hero") {
+        if (assetFirst) for (const url of provided) push(url);
         pushSteam("library_hero.jpg", appid);
-        for (const url of provided) push(url);
+        if (!assetFirst) for (const url of provided) push(url);
       } else {
         for (const url of provided) push(url);
         pushSteam("header.jpg", appid);

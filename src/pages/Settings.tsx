@@ -8,6 +8,7 @@ interface SettingsProps {
 export default function Settings({ notify }: SettingsProps) {
   const [enableSteamCache, setEnableSteamCache] = useState(true);
   const [trackExternal, setTrackExternal] = useState(true);
+  const [autostart, setAutostart] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
@@ -17,6 +18,7 @@ export default function Settings({ notify }: SettingsProps) {
       setEnableSteamCache(raw !== "false" && raw !== "0");
       const rawTrack = settings.track_external_playtime;
       setTrackExternal(rawTrack !== "false" && rawTrack !== "0");
+      setAutostart(await api.autostartEnabled());
     } catch (error) {
       notify(String(error));
     } finally {
@@ -27,6 +29,22 @@ export default function Settings({ notify }: SettingsProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function toggleAutostart(next: boolean) {
+    setAutostart(next);
+    try {
+      const applied = await api.setAutostart(next);
+      setAutostart(applied);
+      notify(
+        applied
+          ? "Kestrel will start with Windows, minimized to the tray"
+          : "Kestrel will no longer start with Windows"
+      );
+    } catch (error) {
+      setAutostart(!next);
+      notify(String(error));
+    }
+  }
 
   async function toggleSteamCache(next: boolean) {
     setEnableSteamCache(next);
@@ -69,6 +87,27 @@ export default function Settings({ notify }: SettingsProps) {
           <p className="subtle">Everything lives on this machine unless you say otherwise.</p>
         </div>
       </header>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Startup</h2>
+            <p className="subtle">
+              Adds Kestrel to your Windows login items. It opens straight into the system tray,
+              so playtime tracking and achievement popups keep working without a window.
+            </p>
+          </div>
+        </div>
+
+        <label className="toggle-row">
+          <input
+            type="checkbox"
+            checked={autostart}
+            onChange={(event) => void toggleAutostart(event.target.checked)}
+          />
+          <span>Start Kestrel with Windows (minimized to tray)</span>
+        </label>
+      </section>
 
       <section className="panel">
         <div className="panel-head">

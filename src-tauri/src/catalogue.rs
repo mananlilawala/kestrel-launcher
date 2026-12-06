@@ -96,6 +96,7 @@ struct StoreItemAssets {
     name: Option<String>,
     header_image: Option<String>,
     hero_image: Option<String>,
+    poster_image: Option<String>,
 }
 
 async fn fetch_store_items_batch(appids: &[i64]) -> HashMap<i64, StoreItemAssets> {
@@ -166,6 +167,17 @@ async fn fetch_store_items_batch(appids: &[i64]) -> HashMap<i64, StoreItemAssets
             .and_then(|v| v.as_str())
             .and_then(|f| build_asset_url(fmt, f));
 
+        // Steam moved portrait art behind hashed asset paths; the old flat
+        // library_600x900.jpg URL 404s for most modern releases.
+        let poster_image = assets
+            .and_then(|a| {
+                a.get("library_capsule_2x")
+                    .or_else(|| a.get("library_capsule"))
+                    .or_else(|| a.get("library_600x900"))
+            })
+            .and_then(|v| v.as_str())
+            .and_then(|f| build_asset_url(fmt, f));
+
         map.insert(
             appid,
             StoreItemAssets {
@@ -173,6 +185,7 @@ async fn fetch_store_items_batch(appids: &[i64]) -> HashMap<i64, StoreItemAssets
                 name,
                 header_image,
                 hero_image,
+                poster_image,
             },
         );
     }
@@ -348,6 +361,27 @@ pub async fn fetch_home_catalogue() -> Result<HomeCatalogue, String> {
         top_rated,
         new_releases,
     })
+}
+
+/// Portrait (600x900) library art for each App ID, straight from Steam's
+/// current asset URLs. Unknown or delisted IDs are simply absent from the map.
+pub async fn fetch_posters(appids: &[i64]) -> HashMap<i64, String> {
+    let mut posters = HashMap::new();
+    let unique: Vec<i64> = {
+        let mut seen = std::collections::HashSet::new();
+        appids.iter().copied().filter(|id| seen.insert(*id)).collect()
+    };
+
+    for chunk in unique.chunks(50) {
+        let batch = fetch_store_items_batch(chunk).await;
+        for (appid, info) in batch {
+            if let Some(poster) = info.poster_image {
+                posters.insert(appid, poster);
+            }
+        }
+    }
+
+    posters
 }
 
 pub async fn search_catalogue(

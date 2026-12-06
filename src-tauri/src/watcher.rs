@@ -9,16 +9,12 @@ use std::time::Duration;
 use rusqlite::{params, Connection, OptionalExtension};
 use tauri::{AppHandle, Emitter};
 
-use crate::{achievements, process};
+use crate::{process, unlockwatch};
 
 #[derive(Clone)]
 struct WatchedGame {
     id: i64,
-    title: String,
-    exe_path: String,
     exe_name: String,
-    install_dir: String,
-    appid: i64,
 }
 
 pub fn start(app: AppHandle, db: Arc<Mutex<Connection>>) {
@@ -26,21 +22,10 @@ pub fn start(app: AppHandle, db: Arc<Mutex<Connection>>) {
         let mut active_external: HashMap<i64, i64> = HashMap::new();
         // Games Kestrel spawned itself, so their exit must not be double-counted.
         let mut managed_sessions: HashSet<i64> = HashSet::new();
-        let mut last_scan: HashMap<i64, std::time::Instant> = HashMap::new();
 
         loop {
-            let (games, include_steam, track_external) = {
+            let (games, track_external) = {
                 let conn = db.lock().unwrap_or_else(|e| e.into_inner());
-                let include_steam = conn
-                    .query_row(
-                        "SELECT value FROM settings WHERE key = 'enable_steam_achievements'",
-                        [],
-                        |row| row.get::<_, String>(0),
-                    )
-                    .ok()
-                    .map(|v| v != "false" && v != "0")
-                    .unwrap_or(true);
-
                 let track_external = conn
                     .query_row(
                         "SELECT value FROM settings WHERE key = 'track_external_playtime'",
@@ -55,25 +40,21 @@ pub fn start(app: AppHandle, db: Arc<Mutex<Connection>>) {
 
                 let mut list = Vec::new();
                 if let Ok(mut stmt) = conn.prepare(
-                    "SELECT id, title, exe_path, install_dir, appid
+                    "SELECT id, exe_path
                      FROM games
                      WHERE exe_path NOT LIKE 'catalogue://%'
                        AND profile_id = (SELECT CAST(value AS INTEGER) FROM settings
                                          WHERE key = 'active_profile')",
                 ) {
                     if let Ok(rows) = stmt.query_map([], |row| {
-                        let exe_path: String = row.get(2)?;
+                        let exe_path: String = row.get(1)?;
                         let exe_name = Path::new(&exe_path)
                             .file_name()
                             .map(|n| n.to_string_lossy().to_lowercase())
                             .unwrap_or_default();
                         Ok(WatchedGame {
                             id: row.get(0)?,
-                            title: row.get(1)?,
-                            exe_path,
                             exe_name,
-                            install_dir: row.get(3)?,
-                            appid: row.get::<_, Option<i64>>(4)?.unwrap_or(0),
                         })
                     }) {
                         for g in rows.flatten() {
@@ -83,7 +64,7 @@ pub fn start(app: AppHandle, db: Arc<Mutex<Connection>>) {
                         }
                     }
                 }
-                (list, include_steam, track_external)
+                (list, track_external)
             };
 
             let running = process::snapshot_running_exes();
@@ -101,29 +82,23 @@ pub fn start(app: AppHandle, db: Arc<Mutex<Connection>>) {
                         managed_sessions.insert(game.id);
                     } else if track_external && fresh {
                         record_external_start(&app, &db, game.id, started_at);
-                    }
-
-                    // Unlock scans touch disk, so throttle them per running game.
-                    let due = last_scan
-                        .get(&game.id)
-                        .map(|at| at.elapsed() >= Duration::from_secs(45))
-                        .unwrap_or(true);
-                    if game.appid > 0 && due {
-                        last_scan.insert(game.id, std::time::Instant::now());
-                        check_game_unlocks(&app, &db, game, include_steam);
+                        if let Some(pid) = process::find_pid(&game.exe_name) {
+                            crate::tracker::register(game.id, pid, started_at);
+                        }
                     }
                 } else if let Some(started_at) = active_external.remove(&game.id) {
-                    last_scan.remove(&game.id);
-
-                    if managed_sessions.remove(&game.id) {
+                    let managed = managed_sessions.remove(&game.id);
+                    if managed {
                         // Already recorded by the launcher.
-                    } else if track_external {
-                        record_external_session(&app, &db, game.id, started_at, now);
+                    } else {
+                        if track_external {
+                            record_external_session(&app, &db, game.id, started_at, now);
+                        }
+                        crate::tracker::unregister(game.id);
                     }
 
-                    if game.appid > 0 {
-                        check_game_unlocks(&app, &db, game, include_steam);
-                    }
+                    // Catch unlocks written just before the game closed.
+                    unlockwatch::scan_game(&app, &db, game.id, true);
                 }
             }
 
@@ -182,60 +157,6 @@ fn record_external_session(
     );
 }
 
-fn check_game_unlocks(
-    app: &AppHandle,
-    db: &Arc<Mutex<Connection>>,
-    game: &WatchedGame,
-    include_steam: bool,
-) {
-    let unlocks = achievements::scan_local_unlocks(
-        game.appid,
-        Some(&game.exe_path),
-        Some(&game.install_dir),
-        include_steam,
-    );
-    if unlocks.is_empty() {
-        return;
-    }
-
-    let mut newly_unlocked: Vec<(String, Option<String>)> = Vec::new();
-    {
-        let conn = db.lock().unwrap_or_else(|e| e.into_inner());
-        for u in unlocks {
-            let row: Option<(i64, String, Option<String>)> = conn
-                .query_row(
-                    "SELECT id, title, icon_url FROM achievements
-                     WHERE game_id = ?1 AND UPPER(api_name) = UPPER(?2) AND unlocked = 0",
-                    params![game.id, u.name],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )
-                .ok();
-
-            if let Some((ach_id, ach_title, icon_url)) = row {
-                if conn
-                    .execute(
-                        "UPDATE achievements SET unlocked = 1, unlock_time = COALESCE(unlock_time, ?1) WHERE id = ?2",
-                        params![u.unlock_time, ach_id],
-                    )
-                    .is_ok()
-                {
-                    newly_unlocked.push((ach_title, icon_url));
-                }
-            }
-        }
-    }
-
-    if !newly_unlocked.is_empty() {
-        let _ = app.emit(
-            "achievements-updated",
-            serde_json::json!({ "gameId": game.id }),
-        );
-        if let Some((ach_title, icon_url)) = newly_unlocked.into_iter().next() {
-            show_achievement_toast(app, &game.title, &ach_title, icon_url.as_deref());
-        }
-    }
-}
-
 #[cfg(windows)]
 fn play_unlock_sound() {
     static SOUND: &[u8] = include_bytes!("../resources/achievement.wav");
@@ -252,23 +173,37 @@ fn play_unlock_sound() {
 #[cfg(not(windows))]
 fn play_unlock_sound() {}
 
+fn toast_queue() -> &'static std::sync::mpsc::Sender<(String, String)> {
+    use std::sync::{mpsc, OnceLock};
+
+    static QUEUE: OnceLock<mpsc::Sender<(String, String)>> = OnceLock::new();
+    QUEUE.get_or_init(|| {
+        let (sender, receiver) = mpsc::channel::<(String, String)>();
+        std::thread::spawn(move || {
+            while let Ok((kicker, title)) = receiver.recv() {
+                play_unlock_sound();
+                #[cfg(windows)]
+                show_native_win32_toast(&kicker, &title);
+                #[cfg(not(windows))]
+                let _ = (&kicker, &title);
+            }
+        });
+        sender
+    })
+}
+
+/// Queues one popup per unlock. Several at once play back to back instead of
+/// stacking windows on top of each other or being dropped.
 pub fn show_achievement_toast(
     _app: &AppHandle,
     game_title: &str,
     ach_title: &str,
     _icon_url: Option<&str>,
 ) {
-    play_unlock_sound();
-
-    #[cfg(windows)]
-    {
-        let kicker = format!("ACHIEVEMENT UNLOCKED · {}", game_title.to_uppercase());
-        let title = ach_title.to_string();
-        std::thread::spawn(move || {
-            show_native_win32_toast(&kicker, &title);
-        });
-    }
+    let kicker = format!("ACHIEVEMENT UNLOCKED · {}", game_title.to_uppercase());
+    let _ = toast_queue().send((kicker, ach_title.to_string()));
 }
+
 
 #[cfg(windows)]
 fn show_native_win32_toast(kicker: &str, title: &str) {
