@@ -1,0 +1,15 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/gen
+*.local
+.DS_Store
+
+# Local app internals
+.freebuff/
+.cloud-attachments/
+
+# Secrets
+.env
+.env.*
+!.env.example

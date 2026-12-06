@@ -1,0 +1,124 @@
+use std::path::Path;
+
+use rusqlite::{params, Connection};
+
+pub fn open(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    migrate(&conn)?;
+    Ok(conn)
+}
+
+fn migrate(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS profiles (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            name        TEXT    NOT NULL,
+            accent      TEXT    NOT NULL DEFAULT '#e8873a',
+            created_at  INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS games (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id     INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            title          TEXT    NOT NULL,
+            exe_path       TEXT    NOT NULL,
+            install_dir    TEXT    NOT NULL DEFAULT '',
+            appid          INTEGER,
+            cover_url      TEXT,
+            added_at       INTEGER NOT NULL,
+            last_played_at INTEGER,
+            total_seconds  INTEGER NOT NULL DEFAULT 0,
+            play_count     INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(profile_id, exe_path)
+        );
+        CREATE INDEX IF NOT EXISTS idx_games_profile ON games(profile_id);
+
+        CREATE TABLE IF NOT EXISTS achievements (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            game_id        INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+            api_name       TEXT    NOT NULL,
+            title          TEXT    NOT NULL,
+            description    TEXT    NOT NULL DEFAULT '',
+            icon_url       TEXT,
+            icon_gray_url  TEXT,
+            hidden         INTEGER NOT NULL DEFAULT 0,
+            global_percent REAL,
+            unlocked       INTEGER NOT NULL DEFAULT 0,
+            unlock_time    INTEGER,
+            UNIQUE(game_id, api_name)
+        );
+        CREATE INDEX IF NOT EXISTS idx_achievements_game ON achievements(game_id);
+
+        CREATE TABLE IF NOT EXISTS sessions (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            game_id    INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+            started_at INTEGER NOT NULL,
+            ended_at   INTEGER NOT NULL,
+            seconds    INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sessions_game ON sessions(game_id);
+
+        CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        "#,
+    )?;
+
+    // Profile fields added after the first release; harmless to run every launch.
+    ensure_column(conn, "profiles", "avatar", "TEXT")?;
+    ensure_column(conn, "profiles", "bio", "TEXT NOT NULL DEFAULT ''")?;
+
+    Ok(())
+}
+
+fn ensure_column(conn: &Connection, table: &str, column: &str, decl: &str) -> rusqlite::Result<()> {
+    let exists: i64 = conn.query_row(
+        &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = '{column}'"),
+        [],
+        |row| row.get(0),
+    )?;
+    if exists == 0 {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {decl}"),
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn ensure_defaults(conn: &Connection) -> rusqlite::Result<()> {
+    let now = chrono::Utc::now().timestamp();
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM profiles", [], |row| row.get(0))?;
+    if count == 0 {
+        conn.execute(
+            "INSERT INTO profiles (name, accent, created_at) VALUES (?1, ?2, ?3)",
+            params!["Player", "#e8873a", now],
+        )?;
+    }
+
+    let active: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = 'active_profile'",
+            [],
+            |row| row.get(0),
+        )
+        .ok();
+    if active.is_none() {
+        let first: i64 = conn.query_row(
+            "SELECT id FROM profiles ORDER BY id LIMIT 1",
+            [],
+            |row| row.get(0),
+        )?;
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('active_profile', ?1)",
+            params![first.to_string()],
+        )?;
+    }
+
+    Ok(())
+}

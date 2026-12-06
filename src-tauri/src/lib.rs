@@ -1,0 +1,150 @@
+mod achievements;
+mod catalogue;
+mod commands;
+mod db;
+mod models;
+mod process;
+mod scanner;
+mod tracker;
+mod watcher;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
+
+pub struct AppState {
+    pub db: Arc<Mutex<rusqlite::Connection>>,
+}
+
+static ALLOW_EXIT: AtomicBool = AtomicBool::new(false);
+
+fn open_or_focus_main(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+        return;
+    }
+
+    if let Some(cfg) = app.config().app.windows.first() {
+        if let Ok(win) = WebviewWindowBuilder::from_config(app, cfg).and_then(|b| b.build()) {
+            let _ = win.set_focus();
+        }
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+
+            let conn = db::open(&data_dir.join("kestrel.db"))?;
+            db::ensure_defaults(&conn)?;
+
+            let db_arc = Arc::new(Mutex::new(conn));
+            app.manage(AppState { db: db_arc.clone() });
+
+            // Start ultra-lightweight background game & achievement watcher
+            watcher::start(app.handle().clone(), db_arc);
+
+            // System tray icon so closing the window keeps Kestrel in the tray at minimal RAM
+            let open_item = MenuItem::with_id(app, "open", "Open Kestrel", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Kestrel", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("main-tray")
+                .menu(&menu)
+                .tooltip("Kestrel — Achievement Watcher Active")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "open" => open_or_focus_main(app),
+                    "quit" => {
+                        ALLOW_EXIT.store(true, Ordering::SeqCst);
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        open_or_focus_main(tray.app_handle());
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            tray_builder.build(app)?;
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let WindowEvent::CloseRequested { .. } = event {
+                    // Allow the main WebView window to close & release all WebView2 RAM (~200 MB),
+                    // while RunEvent::ExitRequested keeps the tray & Rust watcher alive (~12 MB).
+                    std::thread::spawn(|| {
+                        std::thread::sleep(std::time::Duration::from_millis(300));
+                        process::trim_working_set();
+                    });
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::list_profiles,
+            commands::create_profile,
+            commands::update_profile,
+            commands::active_profile_id,
+            commands::list_games,
+            commands::get_game,
+            commands::add_game,
+            commands::import_games,
+            commands::remove_game,
+            commands::update_game_appid,
+            commands::scan_games,
+            commands::scan_steam_games,
+            commands::import_steam_games,
+            commands::resolve_missing_artwork,
+            commands::launch_game,
+            commands::list_achievements,
+            commands::sync_achievements,
+            commands::scan_local_achievements,
+            commands::reset_achievements,
+            commands::profile_stats,
+            commands::profile_achievements,
+            commands::activity_heatmap,
+            commands::recent_sessions,
+            commands::get_settings,
+            commands::set_setting,
+            commands::window_minimize,
+            commands::window_toggle_maximize,
+            commands::window_close,
+            commands::test_achievement_notification,
+            commands::get_home_catalogue,
+            commands::search_catalogue,
+            commands::get_catalogue_game_details,
+            commands::preview_steam_achievements,
+            commands::add_catalogue_game,
+            commands::link_game_exe,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building Kestrel");
+
+    app.run(|_app_handle, event| {
+        if let RunEvent::ExitRequested { api, .. } = event {
+            if !ALLOW_EXIT.load(Ordering::SeqCst) {
+                api.prevent_exit();
+            }
+        }
+    });
+}

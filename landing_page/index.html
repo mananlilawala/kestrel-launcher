@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kestrel — the game launcher that disappears</title>
+    <meta
+      name="description"
+      content="Kestrel is a lightweight game launcher built on a Rust core. Playtime tracking, achievements and profiles for every game you own — from a 5.9 MB binary."
+    />
+    <script>
+      document.documentElement.classList.add("js");
+    </script>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="nav-inner">
+        <div class="nav-pills">
+          <span class="pill"><span class="dot"></span> v0.1 · Rust core</span>
+          <span class="pill">5.9 MB binary</span>
+        </div>
+        <a class="btn btn-primary btn-sm" href="#download">Download</a>
+      </div>
+    </header>
+
+    <main>
+      <!-- ------------------------------------------------------------ hero -->
+      <section class="hero">
+        <div class="hero-glow" aria-hidden="true"></div>
+
+        <div class="hero-icons" aria-hidden="true">
+          <span class="tile t1"></span>
+          <span class="tile t2"></span>
+          <span class="tile t3"></span>
+          <span class="tile t4"></span>
+          <span class="tile t5"></span>
+        </div>
+
+        <h1 class="hero-title">
+          <span class="line">
+            Kestrel
+            <img class="mascot" src="img/mascot.jpg" alt="" width="88" height="88" />
+            is the
+          </span>
+          <span class="line dim">game launcher</span>
+          <span class="line">
+            that
+            <span class="mark"
+              ><span class="mark-fill" aria-hidden="true"></span
+              ><span class="mark-text">disappears</span></span
+            >
+          </span>
+        </h1>
+
+        <p class="lede">
+          Kestrel finds the games already on your drives, launches them in one click and
+          records every minute and achievement — from a tiny Rust core with no account,
+          no store and no background chatter.
+        </p>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#download">Download for Windows</a>
+          <a class="btn btn-quiet" href="#features">See what's inside</a>
+        </div>
+
+        <p class="stat-line">
+          5.9 MB binary <span class="sep"></span> ~27 MB idle <span class="sep"></span>
+          every session stored locally
+        </p>
+      </section>
+
+      <!-- --------------------------------------------------------- marquee -->
+      <div class="marquee" aria-label="Example libraries">
+        <div class="marquee-track">
+          <span class="m-card"><img class="m-thumb" src="img/games/elden-ring.jpg" alt="" loading="lazy" />Elden Ring<em>38.2h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/cyberpunk-2077.jpg" alt="" loading="lazy" />Cyberpunk 2077<em>12.6h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/baldurs-gate-3.jpg" alt="" loading="lazy" />Baldur's Gate 3<em>104h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/hades-2.jpg" alt="" loading="lazy" />Hades II<em>63.9h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/hollow-knight.jpg" alt="" loading="lazy" />Hollow Knight<em>21.1h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/stardew-valley.jpg" alt="" loading="lazy" />Stardew Valley<em>4.8h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/terraria.jpg" alt="" loading="lazy" />Terraria<em>52.3h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/celeste.jpg" alt="" loading="lazy" />Celeste<em>17.5h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/elden-ring.jpg" alt="" loading="lazy" />Elden Ring<em>38.2h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/cyberpunk-2077.jpg" alt="" loading="lazy" />Cyberpunk 2077<em>12.6h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/baldurs-gate-3.jpg" alt="" loading="lazy" />Baldur's Gate 3<em>104h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/hades-2.jpg" alt="" loading="lazy" />Hades II<em>63.9h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/hollow-knight.jpg" alt="" loading="lazy" />Hollow Knight<em>21.1h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/stardew-valley.jpg" alt="" loading="lazy" />Stardew Valley<em>4.8h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/terraria.jpg" alt="" loading="lazy" />Terraria<em>52.3h</em></span>
+          <span class="m-card"><img class="m-thumb" src="img/games/celeste.jpg" alt="" loading="lazy" />Celeste<em>17.5h</em></span>
+        </div>
+      </div>
+
+      <!-- -------------------------------------------------------- library -->
+      <section class="section" id="library">
+        <div class="section-head">
+          <div class="section-glyphs" aria-hidden="true">
+            <span class="glyph"></span><span class="glyph"></span>
+            <span class="glyph"></span><span class="glyph"></span>
+          </div>
+          <h2>Every game you own,<br /><span class="hl">in one library</span></h2>
+          <p class="lede">
+            Point Kestrel at a folder or let it scan your drives. Steam, Epic, GOG and
+            loose executables all land in the same grid.
+          </p>
+        </div>
+
+        <div class="library-mock">
+          <div class="lm-top">
+            <span class="lm-dot"></span>
+            <span class="lm-dot"></span>
+            <span class="lm-dot"></span>
+            <span class="lm-title">Kestrel — Library</span>
+            <span class="chip-ok">24 games</span>
+          </div>
+          <div class="lm-grid">
+            <figure class="lm-card">
+              <img src="img/games/elden-ring.jpg" alt="Elden Ring cover art" loading="lazy" />
+              <figcaption><b>Elden Ring</b><i>38.2h</i></figcaption>
+            </figure>
+            <figure class="lm-card">
+              <img src="img/games/cyberpunk-2077.jpg" alt="Cyberpunk 2077 cover art" loading="lazy" />
+              <figcaption><b>Cyberpunk 2077</b><i>12.6h</i></figcaption>
+            </figure>
+            <figure class="lm-card">
+              <img src="img/games/baldurs-gate-3.jpg" alt="Baldur's Gate 3 cover art" loading="lazy" />
+              <figcaption><b>Baldur's Gate 3</b><i>104h</i></figcaption>
+            </figure>
+            <figure class="lm-card">
+              <img src="img/games/hades-2.jpg" alt="Hades II cover art" loading="lazy" />
+              <figcaption><b>Hades II</b><i>63.9h</i></figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="source-grid">
+          <article class="source-card">
+            <div class="source-top"><span class="app-dot steam"></span>Steam</div>
+            <div class="mock-mini">
+              <img class="mini-cover" src="img/games/elden-ring.jpg" alt="" loading="lazy" />
+              <div><b>Elden Ring</b><i>steamapps\common</i></div>
+              <span class="chip-ok">found</span>
+            </div>
+            <p>Detects <code>libraryfolders.vdf</code> games on every drive.</p>
+          </article>
+
+          <article class="source-card">
+            <div class="source-top"><span class="app-dot epic"></span>Epic Games</div>
+            <div class="mock-mini">
+              <img class="mini-cover" src="img/games/cyberpunk-2077.jpg" alt="" loading="lazy" />
+              <div><b>Cyberpunk 2077</b><i>Epic Games\Cyberpunk2077</i></div>
+              <span class="chip-ok">found</span>
+            </div>
+            <p>Picks the real executable out of each install folder.</p>
+          </article>
+
+          <article class="source-card">
+            <div class="source-top"><span class="app-dot gog"></span>GOG &amp; EA</div>
+            <div class="mock-mini">
+              <img class="mini-cover" src="img/games/baldurs-gate-3.jpg" alt="" loading="lazy" />
+              <div><b>Baldur's Gate 3</b><i>GOG Games\BaldursGate3</i></div>
+              <span class="chip-ok">found</span>
+            </div>
+            <p>Common install roots on every fixed drive, two levels deep.</p>
+          </article>
+
+          <article class="source-card">
+            <div class="source-top"><span class="app-dot custom"></span>Any .exe</div>
+            <div class="mock-mini">
+              <img class="mini-cover" src="img/games/stardew-valley.jpg" alt="" loading="lazy" />
+              <div><b>Stardew Valley</b><i>D:\Games\StardewValley</i></div>
+              <span class="chip-manual">manual</span>
+            </div>
+            <p>Add a single executable, or a whole folder you already keep.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- -------------------------------------------------------- modules -->
+      <section class="section" id="features">
+        <div class="section-head">
+          <img class="section-mascot" src="img/mascot.jpg" alt="" loading="lazy" />
+          <h2>Everything a launcher needs,<br /><span class="hl">and nothing it doesn't</span></h2>
+          <p class="lede">
+            The modules you actually use, each one built straight into the Rust core.
+          </p>
+        </div>
+
+        <div class="module-grid">
+          <article class="module span-7">
+            <h3>Playtime that counts itself</h3>
+            <p class="module-sub">
+              Starts with the game, stops when the last process exits —
+              <b>even the ones that relaunch</b> through a bootstrapper.
+            </p>
+            <div class="module-art">
+              <div class="mock-session">
+                <div class="mock-row">
+                  <span class="pulse"></span>
+                  <b>Hades II</b>
+                  <span class="timer">1:42:08</span>
+                </div>
+                <div class="mock-track"><span style="width: 63%"></span></div>
+                <div class="mock-foot">
+                  <span>Tracking <code>hades2.exe</code></span>
+                  <span class="chip-live">playing</span>
+                </div>
+              </div>
+              <div class="mock-note">
+                <span class="chip-ok">saved</span>
+                Session ended — <b>1h 42m</b> added to Hades II
+              </div>
+            </div>
+          </article>
+
+          <article class="module span-5">
+            <h3>Achievements, with the numbers</h3>
+            <p class="module-sub">
+              Definitions, unlock state and <b>global rarity</b> pulled straight from Steam.
+            </p>
+            <div class="module-art">
+              <div class="mock-ach">
+                <div class="ach-row"><span class="ach-icon g1"></span><div><b>Into the deep</b><i>Finished the prologue</i></div><span class="tick">✓</span><span class="rarity">62.4%</span></div>
+                <div class="ach-row"><span class="ach-icon g2"></span><div><b>No alarm raised</b><i>Cleared the vault unseen</i></div><span class="tick">✓</span><span class="rarity">8.1%</span></div>
+                <div class="ach-row locked"><span class="ach-icon g3"></span><div><b>Hidden achievement</b><i>Keep playing to reveal</i></div><span class="rarity rare">1.3%</span></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="module span-5">
+            <h3>Profiles, not accounts</h3>
+            <p class="module-sub">
+              Library, playtime and achievements <b>per player</b> — in one local database.
+            </p>
+            <div class="module-art">
+              <div class="mock-profile">
+                <div class="prow active">
+                  <img class="pavatar" src="img/avatars/oppa.png" alt="" loading="lazy" />
+                  <div><b>xX_OppaMain_Xx</b><i>318h · 147 achievements</i></div>
+                  <span class="tag-active">playing</span>
+                </div>
+                <div class="prow">
+                  <img class="pavatar" src="img/avatars/goblin.png" alt="" loading="lazy" />
+                  <div><b>GenshinGoblin</b><i>41h · 22 achievements</i></div>
+                </div>
+                <div class="prow">
+                  <img class="pavatar" src="img/avatars/loona.png" alt="" loading="lazy" />
+                  <div><b>StanLoona_69</b><i>12h · 8 achievements</i></div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="module span-7">
+            <h3>Small enough to forget</h3>
+            <p class="module-sub">
+              A 5.9 MB binary on a native window, with <b>no polling</b> while nothing is playing.
+            </p>
+            <div class="module-art">
+              <div class="mock-mem">
+                <div class="mem-row"><span>Kestrel</span><div class="mem-bar"><span style="width: 14%"></span></div><b>27 MB</b></div>
+                <div class="mem-row dim"><span>Electron client</span><div class="mem-bar"><span class="grey" style="width: 82%"></span></div><b>~300 MB</b></div>
+                <div class="mock-foot"><span>Idle, one library open</span><span class="chip-live">0 polls</span></div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- --------------------------------------------------------- history -->
+      <section class="section">
+        <div class="section-head">
+          <h2>Proof you were there</h2>
+          <p class="lede">
+            Every launch becomes a session. Your profile keeps the receipts.
+          </p>
+        </div>
+
+        <div class="history-card">
+          <div class="history-head">
+            <div>
+              <b>This week</b>
+              <i>7 sessions · 11h 24m</i>
+            </div>
+            <span class="chip-ok">auto</span>
+          </div>
+          <div class="bars">
+            <div class="bar-col"><span style="height: 38%"></span><i>Mon</i></div>
+            <div class="bar-col"><span style="height: 74%"></span><i>Tue</i></div>
+            <div class="bar-col"><span style="height: 22%"></span><i>Wed</i></div>
+            <div class="bar-col"><span style="height: 96%"></span><i>Thu</i></div>
+            <div class="bar-col"><span style="height: 51%"></span><i>Fri</i></div>
+            <div class="bar-col"><span style="height: 83%"></span><i>Sat</i></div>
+            <div class="bar-col"><span style="height: 12%"></span><i>Sun</i></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------------- more grid -->
+      <section class="section">
+        <div class="section-head">
+          <h2>Countless small things</h2>
+          <p class="lede">
+            Everything that makes a launcher feel finished, done once and done quietly.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature"><span class="dot-icon">⌘</span><h4>Instant launch</h4><p>Start a game without opening a storefront first.</p></article>
+          <article class="feature"><span class="dot-icon">⌗</span><h4>Drive scan</h4><p>Bounded, cancellable scan of common install roots.</p></article>
+          <article class="feature"><span class="dot-icon">◈</span><h4>Cover art</h4><p>Steam header art when an App ID is linked, gradients otherwise.</p></article>
+          <article class="feature"><span class="dot-icon">◷</span><h4>Session history</h4><p>Every start and stop, down to the minute.</p></article>
+          <article class="feature"><span class="dot-icon">✦</span><h4>Rarity badges</h4><p>See how much of the player base unlocked each achievement.</p></article>
+          <article class="feature"><span class="dot-icon">⌂</span><h4>Offline first</h4><p>No login wall. The app is fully usable with no network.</p></article>
+          <article class="feature"><span class="dot-icon">◐</span><h4>Local SQLite</h4><p>One file, WAL mode, easy to back up or delete.</p></article>
+          <article class="feature"><span class="dot-icon">↯</span><h4>No background loop</h4><p>Nothing polls unless a game is running.</p></article>
+          <article class="feature"><span class="dot-icon">⬡</span><h4>Rust core</h4><p>Scanning, tracking and networking all native.</p></article>
+          <article class="feature"><span class="dot-icon">⌁</span><h4>Portable binary</h4><p>5.9 MB single executable.</p></article>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------------------ cta -->
+      <section class="section cta" id="download">
+        <div class="cta-inner">
+          <h2>Your games.<br /><span class="hl">One quiet window.</span></h2>
+          <p class="lede">
+            Free, local, and small enough that you will forget it is open.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#">Download for Windows</a>
+            <a class="btn btn-quiet" href="#">Read the source</a>
+          </div>
+          <p class="stat-line">Windows 10 &amp; 11 · WebView2 already included · v0.1</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <svg viewBox="0 0 32 32" class="brand-mark" aria-hidden="true">
+            <path d="M4 26 L14 6 L18 6 L11 20 L20 20 L26 26 Z" fill="currentColor" />
+            <path d="M17 6 L26 6 L21.5 14 Z" fill="currentColor" opacity="0.55" />
+          </svg>
+          <div>
+            <b>KESTREL</b>
+            <i>lightweight game launcher</i>
+          </div>
+        </div>
+        <nav class="footer-links">
+          <a href="#library">Library</a>
+          <a href="#features">Features</a>
+          <a href="#download">Download</a>
+          <a href="#">Changelog</a>
+        </nav>
+      </div>
+      <div class="footer-fine">
+        Built in Rust. No accounts, no telemetry, no store.
+      </div>
+    </footer>
+
+    <script src="vendor/gsap.min.js" defer></script>
+    <script src="vendor/ScrollTrigger.min.js" defer></script>
+    <script src="vendor/lenis.min.js" defer></script>
+    <script src="app.js" defer></script>
+  </body>
+</html>
