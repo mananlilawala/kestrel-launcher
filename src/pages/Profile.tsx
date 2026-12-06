@@ -8,6 +8,7 @@ import type {
   ProfileAchievement,
   Session,
   Stats,
+  WeeklyReport,
 } from "../types";
 import { formatDate, formatPlaytime, initials } from "../format";
 import { CatalogueImage } from "../components/CatalogueImage";
@@ -102,6 +103,7 @@ export default function ProfilePage({
   const [sessions, setSessions] = useState<Session[]>([]);
   const [achievements, setAchievements] = useState<ProfileAchievement[]>([]);
   const [activity, setActivity] = useState<DayActivity[]>([]);
+  const [week, setWeek] = useState<WeeklyReport | null>(null);
   const [tab, setTab] = useState<TabKey>("library");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -114,17 +116,19 @@ export default function ProfilePage({
 
   const load = useCallback(async () => {
     try {
-      const [loadedStats, loadedSessions, loadedAchievements, loadedActivity] =
+      const [loadedStats, loadedSessions, loadedAchievements, loadedActivity, loadedWeek] =
         await Promise.all([
           api.stats(),
           api.recentSessions(8),
           api.profileAchievements(18),
           api.activityHeatmap(182),
+          api.weeklyReport(7),
         ]);
       setStats(loadedStats);
       setSessions(loadedSessions);
       setAchievements(loadedAchievements);
       setActivity(loadedActivity);
+      setWeek(loadedWeek);
     } catch (error) {
       notify(String(error));
     }
@@ -495,6 +499,35 @@ export default function ProfilePage({
                 {mostPlayed ? mostPlayed.title : "—"}
               </strong>
             </div>
+          </section>
+
+          <section className="rail-card">
+            <h2 className="rail-title">This week</h2>
+            <div className="rail-big">{formatPlaytime(week?.seconds ?? 0)}</div>
+            <span className="rail-note">
+              {week?.sessions ?? 0} session{week?.sessions === 1 ? "" : "s"} ·{" "}
+              {week?.unlockedToday ?? 0} unlocked today
+            </span>
+            {week && week.top.length > 0 && (
+              <div className="week-bars">
+                {week.top.slice(0, 3).map((item) => (
+                  <div className="week-bar" key={item.title}>
+                    <span className="week-bar-title">{item.title}</span>
+                    <span className="week-bar-track">
+                      <span
+                        style={{
+                          width: `${Math.max(
+                            6,
+                            Math.round((item.seconds / Math.max(1, week.top[0].seconds)) * 100)
+                          )}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="week-bar-time">{formatPlaytime(item.seconds)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="rail-card">

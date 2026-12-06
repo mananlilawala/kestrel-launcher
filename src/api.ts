@@ -3,6 +3,7 @@ import type {
   Achievement,
   CatalogueGameDetails,
   CataloguePage,
+  Collection,
   DayActivity,
   Game,
   HomeCatalogue,
@@ -15,6 +16,7 @@ import type {
   Stats,
   SteamGame,
   SyncOutcome,
+  WeeklyReport,
 } from "./types";
 
 export const api = {
@@ -69,6 +71,18 @@ export const api = {
     invoke<DayActivity[]>("activity_heatmap", { days }),
   recentSessions: (limit: number) =>
     invoke<Session[]>("recent_sessions", { limit }),
+  weeklyReport: (days = 7) => invoke<WeeklyReport>("weekly_report", { days }),
+
+  listCollections: () => invoke<Collection[]>("list_collections"),
+  createCollection: (name: string) =>
+    invoke<Collection>("create_collection", { name }),
+  deleteCollection: (id: number) => invoke<void>("delete_collection", { id }),
+  setGameCollections: (gameId: number, collectionIds: number[]) =>
+    invoke<void>("set_game_collections", { gameId, collectionIds }),
+
+  exportLibrary: (path: string) => invoke<number>("export_library", { path }),
+  importLibrary: (path: string) => invoke<number>("import_library", { path }),
+  backupDatabase: (path: string) => invoke<void>("backup_database", { path }),
 
   settings: () => invoke<Record<string, string>>("get_settings"),
   setSetting: (key: string, value: string) =>

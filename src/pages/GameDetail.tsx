@@ -5,6 +5,7 @@ import { api } from "../api";
 import type {
   Achievement,
   CatalogueGameDetails,
+  Collection,
   Game,
   RunningGame,
 } from "../types";
@@ -51,6 +52,7 @@ export default function GameDetail({
     null
   );
   const [achievements, setAchievements] = useState<Achievement[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<SortOption>("most_common");
   const [search, setSearch] = useState("");
@@ -65,12 +67,14 @@ export default function GameDetail({
 
   const load = useCallback(async () => {
     try {
-      const [loadedGame, loadedAchievements] = await Promise.all([
+      const [loadedGame, loadedAchievements, loadedCollections] = await Promise.all([
         api.getGame(gameId),
         api.listAchievements(gameId),
+        api.listCollections(),
       ]);
       setGame(loadedGame);
       setAchievements(loadedAchievements);
+      setCollections(loadedCollections);
       setAppidInput(loadedGame.appid ? String(loadedGame.appid) : "");
       if (loadedGame.appid) {
         api
@@ -264,6 +268,49 @@ export default function GameDetail({
     }
   }
 
+  async function toggleCollection(collection: Collection, active: boolean) {
+    if (!game) return;
+    const next = collections.map((item) => {
+      if (item.id !== collection.id) return item;
+      const ids = new Set(item.gameIds);
+      if (active) ids.delete(game.id);
+      else ids.add(game.id);
+      return { ...item, gameIds: [...ids] };
+    });
+    setCollections(next);
+    try {
+      await api.setGameCollections(
+        game.id,
+        next.filter((item) => item.gameIds.includes(game.id)).map((item) => item.id)
+      );
+    } catch (error) {
+      notify(String(error));
+      void load();
+    }
+  }
+
+  async function addCollection() {
+    const name = window.prompt("Name this collection", "");
+    if (!name || !name.trim()) return;
+    try {
+      const created = await api.createCollection(name.trim());
+      setCollections((current) => [...current, created]);
+      if (game) {
+        await api.setGameCollections(game.id, [
+          ...collections.filter((item) => item.gameIds.includes(game.id)).map((item) => item.id),
+          created.id,
+        ]);
+        setCollections((current) =>
+          current.map((item) =>
+            item.id === created.id ? { ...item, gameIds: [game.id] } : item
+          )
+        );
+      }
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
   async function toggleFavorite() {
     if (!game) return;
     try {
@@ -402,6 +449,39 @@ export default function GameDetail({
 
       <div className="detail-grid">
         <div className="detail-main">
+          <section className="panel">
+            <div className="panel-head">
+              <div>
+                <h2>Collections</h2>
+                <p className="subtle">
+                  Group this game with others; collections become filters in your library.
+                </p>
+              </div>
+              <button type="button" className="btn ghost small" onClick={() => void addCollection()}>
+                + New collection
+              </button>
+            </div>
+            {collections.length === 0 ? (
+              <p className="subtle tiny">No collections yet — create one to group your games.</p>
+            ) : (
+              <div className="filter-chips wrap">
+                {collections.map((collection) => {
+                  const active = collection.gameIds.includes(game.id);
+                  return (
+                    <button
+                      key={collection.id}
+                      type="button"
+                      className={`chip${active ? " is-on" : ""}`}
+                      onClick={() => void toggleCollection(collection, active)}
+                    >
+                      {collection.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {mediaItems.length > 0 && (
             <section className="panel media-panel">
               <div className="media-stage">

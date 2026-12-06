@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 
 interface SettingsProps {
@@ -65,6 +66,56 @@ export default function Settings({ notify }: SettingsProps) {
           ? "Playtime is now tracked for games started outside Kestrel"
           : "Playtime tracking is limited to launches from Kestrel"
       );
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
+  async function exportLibrary() {
+    try {
+      const path = await save({
+        title: "Export Kestrel library",
+        defaultPath: "kestrel-library.json",
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (typeof path !== "string") return;
+      const count = await api.exportLibrary(path);
+      notify(`Exported ${count} game${count === 1 ? "" : "s"} to ${path.split(/[\\/]/).pop()}`);
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
+  async function importLibrary() {
+    try {
+      const path = await open({
+        title: "Import a Kestrel library export",
+        multiple: false,
+        directory: false,
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (typeof path !== "string") return;
+      const added = await api.importLibrary(path);
+      notify(
+        added > 0
+          ? `Imported ${added} game${added === 1 ? "" : "s"}`
+          : "Every game in that file is already in your library"
+      );
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
+  async function backupDatabase() {
+    try {
+      const path = await save({
+        title: "Save a Kestrel database backup",
+        defaultPath: "kestrel-backup.db",
+        filters: [{ name: "SQLite database", extensions: ["db"] }],
+      });
+      if (typeof path !== "string") return;
+      await api.backupDatabase(path);
+      notify("Backup saved — it contains your library, playtime and achievements");
     } catch (error) {
       notify(String(error));
     }
@@ -180,6 +231,30 @@ export default function Settings({ notify }: SettingsProps) {
           <li>Epic Games, GOG Games, EA Games, Origin Games, Riot Games, XboxGames</li>
           <li>Any folder named “Games” at the root of a drive</li>
         </ul>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Library data</h2>
+            <p className="subtle">
+              Export your library as JSON to move it to another machine, import one back,
+              or snapshot the whole SQLite database (library, playtime, sessions and
+              achievements) in one file.
+            </p>
+          </div>
+          <div className="head-actions">
+            <button type="button" className="btn ghost" onClick={() => void exportLibrary()}>
+              Export library
+            </button>
+            <button type="button" className="btn ghost" onClick={() => void importLibrary()}>
+              Import library
+            </button>
+            <button type="button" className="btn ghost" onClick={() => void backupDatabase()}>
+              Back up database
+            </button>
+          </div>
+        </div>
       </section>
 
       <section className="panel">

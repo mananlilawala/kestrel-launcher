@@ -1,11 +1,10 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
-import type { Game, Profile, RunningGame, ScannedGame } from "../types";
+import type { Collection, Game, Profile, RunningGame, ScannedGame } from "../types";
 import GameCard from "../components/GameCard";
 import { formatPlaytime } from "../format";
 
-type Filter = "all" | "favorites";
 type SortOption = "recent" | "title" | "playtime" | "achievements";
 
 const SORT_LABELS: Record<SortOption, string> = {
@@ -41,10 +40,44 @@ export default function Library({
   const [importing, setImporting] = useState(false);
   const [steamBusy, setSteamBusy] = useState(false);
   const [artBusy, setArtBusy] = useState(false);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<string>("all");
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>("recent");
 
   const totalPlaytime = games.reduce((sum, game) => sum + game.totalSeconds, 0);
+
+  const loadCollections = useCallback(async () => {
+    try {
+      setCollections(await api.listCollections());
+    } catch {
+      // Collections are optional; a failure must not block the library.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCollections();
+  }, [loadCollections, games]);
+
+  const collectionGameIds = useMemo(() => {
+    const map = new Map<number, Set<number>>();
+    for (const collection of collections) {
+      map.set(collection.id, new Set(collection.gameIds));
+    }
+    return map;
+  }, [collections]);
+
+  async function addCollection() {
+    const name = window.prompt("Name this collection", "");
+    if (!name || !name.trim()) return;
+    try {
+      const created = await api.createCollection(name.trim());
+      await loadCollections();
+      setFilter(`c:${created.id}`);
+      notify(`“${created.name}” created — open a game to add it`);
+    } catch (error) {
+      notify(String(error));
+    }
+  }
 
   const continueGames = useMemo(() => {
     return [...games]
@@ -55,8 +88,13 @@ export default function Library({
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
+    const collectionMatch = filter.startsWith("c:")
+      ? collectionGameIds.get(Number(filter.slice(2)))
+      : null;
+
     const list = games.filter((game) => {
       if (filter === "favorites" && !game.favorite) return false;
+      if (collectionMatch && !collectionMatch.has(game.id)) return false;
       return !needle || game.title.toLowerCase().includes(needle);
     });
 
@@ -80,7 +118,7 @@ export default function Library({
       }
     });
     return sorted;
-  }, [games, query, filter, sortBy]);
+  }, [games, query, filter, sortBy, collectionGameIds]);
 
   const favorites = games.filter((game) => game.favorite).length;
 
@@ -291,6 +329,20 @@ export default function Library({
           >
             Favorites{favorites > 0 ? ` · ${favorites}` : ""}
           </button>
+          {collections.map((collection) => (
+            <button
+              key={collection.id}
+              type="button"
+              className={`chip${filter === `c:${collection.id}` ? " is-on" : ""}`}
+              onClick={() => setFilter(`c:${collection.id}`)}
+            >
+              {collection.name}
+              {collection.gameIds.length > 0 ? ` · ${collection.gameIds.length}` : ""}
+            </button>
+          ))}
+          <button type="button" className="chip chip--add" onClick={addCollection}>
+            + New
+          </button>
         </div>
         <label className="sort-field">
           <span className="subtle">Sort</span>
@@ -352,7 +404,9 @@ export default function Library({
         <p className="subtle pad">
           {filter === "favorites" && !query.trim()
             ? "No favorites yet — star a game to pin it here."
-            : `No games match “${query}”.`}
+            : filter.startsWith("c:") && !query.trim()
+              ? "This collection is empty — open a game and add it to a collection."
+              : `No games match “${query}”.`}
         </p>
       ) : (
         <div className="game-grid">

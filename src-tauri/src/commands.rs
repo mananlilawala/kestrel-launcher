@@ -1075,6 +1075,345 @@ pub fn recent_sessions(state: State<AppState>, limit: i64) -> Res<Vec<Session>> 
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
 }
 
+// ---------------------------------------------------------------- reports
+
+/// Midnight of the local day `days_ago` days back, as a unix timestamp.
+fn start_of_local_day(days_ago: i64) -> i64 {
+    let naive = chrono::Local::now().date_naive() - chrono::Duration::days(days_ago.max(0));
+    naive
+        .and_hms_opt(0, 0, 0)
+        .and_then(|dt| dt.and_local_timezone(chrono::Local).single())
+        .map(|dt| dt.timestamp())
+        .unwrap_or_else(|| now() - days_ago.max(0) * 86_400)
+}
+
+/// Playtime for the current week plus today's unlocks, for the profile rail.
+#[tauri::command]
+pub fn weekly_report(state: State<AppState>, days: Option<i64>) -> Res<WeeklyReport> {
+    let conn = lock(&state);
+    let profile = active_profile(&conn);
+    let span = days.unwrap_or(7).clamp(1, 90);
+    let since = start_of_local_day(span - 1);
+
+    let (seconds, sessions): (i64, i64) = conn
+        .query_row(
+            "SELECT COALESCE(SUM(s.seconds), 0), COUNT(*)
+             FROM sessions s JOIN games g ON g.id = s.game_id
+             WHERE g.profile_id = ?1 AND s.started_at >= ?2",
+            params![profile, since],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(err)?;
+
+    let unlocked_today: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM achievements a JOIN games g ON g.id = a.game_id
+             WHERE g.profile_id = ?1 AND a.unlocked = 1 AND a.unlock_time >= ?2",
+            params![profile, start_of_local_day(0)],
+            |row| row.get(0),
+        )
+        .map_err(err)?;
+
+    let top: Vec<WeeklyGame> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT g.title, SUM(s.seconds) AS secs
+                 FROM sessions s JOIN games g ON g.id = s.game_id
+                 WHERE g.profile_id = ?1 AND s.started_at >= ?2
+                 GROUP BY g.id ORDER BY secs DESC LIMIT 5",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![profile, since], |row| {
+                Ok(WeeklyGame {
+                    title: row.get(0)?,
+                    seconds: row.get(1)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?
+    };
+
+    let days_out: Vec<DayActivity> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT strftime('%Y-%m-%d', s.started_at, 'unixepoch', 'localtime') AS day,
+                        SUM(s.seconds) AS seconds
+                 FROM sessions s JOIN games g ON g.id = s.game_id
+                 WHERE g.profile_id = ?1 AND s.started_at >= ?2
+                 GROUP BY day ORDER BY day",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![profile, since], |row| {
+                Ok(DayActivity {
+                    date: row.get(0)?,
+                    seconds: row.get(1)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?
+    };
+
+    Ok(WeeklyReport {
+        seconds,
+        sessions,
+        unlocked_today,
+        top,
+        days: days_out,
+    })
+}
+
+// ------------------------------------------------------------ collections
+
+fn load_collections(conn: &Connection, profile: i64) -> Res<Vec<Collection>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, name FROM collections WHERE profile_id = ?1 ORDER BY name COLLATE NOCASE",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([profile], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(err)?;
+
+    let mut out = Vec::new();
+    for (id, name) in rows.flatten() {
+        let mut ids_stmt = conn
+            .prepare(
+                "SELECT cg.game_id FROM collection_games cg
+                 JOIN games g ON g.id = cg.game_id
+                 WHERE cg.collection_id = ?1 AND g.profile_id = ?2",
+            )
+            .map_err(err)?;
+        let game_ids = ids_stmt
+            .query_map(params![id, profile], |row| row.get::<_, i64>(0))
+            .map_err(err)?
+            .flatten()
+            .collect();
+        out.push(Collection {
+            id,
+            name,
+            game_ids,
+        });
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn list_collections(state: State<AppState>) -> Res<Vec<Collection>> {
+    let conn = lock(&state);
+    let profile = active_profile(&conn);
+    load_collections(&conn, profile)
+}
+
+#[tauri::command]
+pub fn create_collection(state: State<AppState>, name: String) -> Res<Collection> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("Give the collection a name.".into());
+    }
+    if name.chars().count() > 40 {
+        return Err("Collection names are limited to 40 characters.".into());
+    }
+
+    let conn = lock(&state);
+    let profile = active_profile(&conn);
+    conn.execute(
+        "INSERT OR IGNORE INTO collections (profile_id, name, created_at) VALUES (?1, ?2, ?3)",
+        params![profile, &name, now()],
+    )
+    .map_err(err)?;
+    let (id, stored): (i64, String) = conn
+        .query_row(
+            "SELECT id, name FROM collections WHERE profile_id = ?1 AND name = ?2",
+            params![profile, &name],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(err)?;
+    Ok(Collection {
+        id,
+        name: stored,
+        game_ids: Vec::new(),
+    })
+}
+
+#[tauri::command]
+pub fn delete_collection(state: State<AppState>, id: i64) -> Res<()> {
+    let conn = lock(&state);
+    let profile = active_profile(&conn);
+    conn.execute(
+        "DELETE FROM collections WHERE id = ?1 AND profile_id = ?2",
+        params![id, profile],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_game_collections(
+    state: State<AppState>,
+    game_id: i64,
+    collection_ids: Vec<i64>,
+) -> Res<()> {
+    let conn = lock(&state);
+    let profile = active_profile(&conn);
+
+    let owned: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM games WHERE id = ?1 AND profile_id = ?2",
+            params![game_id, profile],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(err)?;
+    if owned.is_none() {
+        return Err("Game not found.".into());
+    }
+
+    conn.execute("DELETE FROM collection_games WHERE game_id = ?1", [game_id])
+        .map_err(err)?;
+    for collection_id in collection_ids {
+        conn.execute(
+            "INSERT OR IGNORE INTO collection_games (collection_id, game_id)
+             SELECT id, ?2 FROM collections WHERE id = ?1 AND profile_id = ?3",
+            params![collection_id, game_id, profile],
+        )
+        .map_err(err)?;
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------- export / import
+
+#[tauri::command]
+pub fn export_library(state: State<AppState>, path: String) -> Res<usize> {
+    let conn = lock(&state);
+    let profile = active_profile(&conn);
+    let mut stmt = conn
+        .prepare(
+            "SELECT title, exe_path, install_dir, appid, cover_url, favorite,
+                    added_at, last_played_at, total_seconds, play_count
+             FROM games WHERE profile_id = ?1 ORDER BY title COLLATE NOCASE",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([profile], |row| {
+            Ok(serde_json::json!({
+                "title": row.get::<_, String>(0)?,
+                "exePath": row.get::<_, String>(1)?,
+                "installDir": row.get::<_, String>(2)?,
+                "appid": row.get::<_, Option<i64>>(3)?,
+                "coverUrl": row.get::<_, Option<String>>(4)?,
+                "favorite": row.get::<_, i64>(5)? != 0,
+                "addedAt": row.get::<_, i64>(6)?,
+                "lastPlayedAt": row.get::<_, Option<i64>>(7)?,
+                "totalSeconds": row.get::<_, i64>(8)?,
+                "playCount": row.get::<_, i64>(9)?,
+            }))
+        })
+        .map_err(err)?;
+    let games: Vec<serde_json::Value> = rows.flatten().collect();
+    drop(stmt);
+
+    let payload = serde_json::json!({
+        "app": "kestrel",
+        "version": 1,
+        "exportedAt": now(),
+        "games": games,
+    });
+    let body = serde_json::to_string_pretty(&payload).map_err(err)?;
+    std::fs::write(&path, body).map_err(|e| format!("Could not write that file: {e}"))?;
+    Ok(games.len())
+}
+
+/// Reads a Kestrel export and adds anything missing. Playtime is restored, so a
+/// reinstall does not start from zero.
+#[tauri::command]
+pub fn import_library(app: AppHandle, state: State<AppState>, path: String) -> Res<usize> {
+    let raw = std::fs::read_to_string(&path).map_err(|e| format!("Could not read that file: {e}"))?;
+    let parsed: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("That file is not a Kestrel library export: {e}"))?;
+    let Some(games) = parsed.get("games").and_then(|v| v.as_array()) else {
+        return Err("That file has no games list.".into());
+    };
+
+    let added = {
+        let conn = lock(&state);
+        let profile = active_profile(&conn);
+        let mut added = 0usize;
+        for item in games {
+            let text = |key: &str| {
+                item.get(key)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string()
+            };
+            let title = text("title");
+            let exe_path = text("exePath");
+            if exe_path.is_empty() {
+                continue;
+            }
+            let install_dir = text("installDir");
+            let appid = item.get("appid").and_then(|v| v.as_i64());
+            let cover = item
+                .get("coverUrl")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let favorite = item.get("favorite").and_then(|v| v.as_bool()).unwrap_or(false);
+            let added_at = item.get("addedAt").and_then(|v| v.as_i64()).unwrap_or_else(now);
+            let last_played = item.get("lastPlayedAt").and_then(|v| v.as_i64());
+            let total_seconds = item
+                .get("totalSeconds")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let play_count = item.get("playCount").and_then(|v| v.as_i64()).unwrap_or(0);
+
+            let inserted = conn.execute(
+                "INSERT OR IGNORE INTO games
+                    (profile_id, title, exe_path, install_dir, appid, cover_url, favorite,
+                     added_at, last_played_at, total_seconds, play_count)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    profile,
+                    if title.is_empty() { exe_path.clone() } else { title },
+                    exe_path,
+                    install_dir,
+                    appid,
+                    cover,
+                    favorite as i64,
+                    added_at,
+                    last_played,
+                    total_seconds,
+                    play_count
+                ],
+            );
+            if matches!(inserted, Ok(1)) {
+                added += 1;
+            }
+        }
+        added
+    };
+
+    if added > 0 {
+        let _ = app.emit("library-updated", added);
+    }
+    Ok(added)
+}
+
+/// Consistent snapshot of the whole database (games, playtime, achievements).
+#[tauri::command]
+pub fn backup_database(state: State<AppState>, path: String) -> Res<()> {
+    let conn = lock(&state);
+    let _ = std::fs::remove_file(&path);
+    let escaped = path.replace('\'', "''");
+    conn.execute(&format!("VACUUM INTO '{escaped}'"), [])
+        .map_err(|e| format!("Could not write the backup: {e}"))?;
+    Ok(())
+}
+
 // --------------------------------------------------------------- settings
 
 #[tauri::command]

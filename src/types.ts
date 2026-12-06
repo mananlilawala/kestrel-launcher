@@ -93,6 +93,25 @@ export interface UnlockedAchievement {
   unlockTime: number | null;
 }
 
+export interface WeeklyGame {
+  title: string;
+  seconds: number;
+}
+
+export interface WeeklyReport {
+  seconds: number;
+  sessions: number;
+  unlockedToday: number;
+  top: WeeklyGame[];
+  days: DayActivity[];
+}
+
+export interface Collection {
+  id: number;
+  name: string;
+  gameIds: number[];
+}
+
 export interface DayActivity {
   date: string;
   seconds: number;

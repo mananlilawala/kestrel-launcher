@@ -62,6 +62,20 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_sessions_game ON sessions(game_id);
 
+        CREATE TABLE IF NOT EXISTS collections (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            name       TEXT    NOT NULL,
+            created_at INTEGER NOT NULL,
+            UNIQUE(profile_id, name)
+        );
+
+        CREATE TABLE IF NOT EXISTS collection_games (
+            collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+            game_id       INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+            PRIMARY KEY (collection_id, game_id)
+        );
+
         CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL

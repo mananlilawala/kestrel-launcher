@@ -109,6 +109,31 @@ pub struct SteamGame {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct WeeklyGame {
+    pub title: String,
+    pub seconds: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeeklyReport {
+    pub seconds: i64,
+    pub sessions: i64,
+    pub unlocked_today: i64,
+    pub top: Vec<WeeklyGame>,
+    pub days: Vec<DayActivity>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection {
+    pub id: i64,
+    pub name: String,
+    pub game_ids: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DayActivity {
     pub date: String,
     pub seconds: i64,
