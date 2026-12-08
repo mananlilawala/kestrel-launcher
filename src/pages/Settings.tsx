@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
+import { useSocial } from "../SocialProvider";
 
 interface SettingsProps {
   notify: (message: string) => void;
 }
 
 export default function Settings({ notify }: SettingsProps) {
+  const social = useSocial();
   const [enableSteamCache, setEnableSteamCache] = useState(true);
   const [trackExternal, setTrackExternal] = useState(true);
   const [autostart, setAutostart] = useState(false);
+  const [sgdbKey, setSgdbKey] = useState("");
+  const [toastPosition, setToastPosition] = useState("top-right");
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
@@ -20,6 +24,8 @@ export default function Settings({ notify }: SettingsProps) {
       const rawTrack = settings.track_external_playtime;
       setTrackExternal(rawTrack !== "false" && rawTrack !== "0");
       setAutostart(await api.autostartEnabled());
+      setSgdbKey(settings.steamgriddb_key ?? "");
+      setToastPosition(settings.toast_position ?? "top-right");
     } catch (error) {
       notify(String(error));
     } finally {
@@ -65,6 +71,31 @@ export default function Settings({ notify }: SettingsProps) {
         next
           ? "Playtime is now tracked for games started outside Kestrel"
           : "Playtime tracking is limited to launches from Kestrel"
+      );
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
+  async function saveToastPosition(value: string) {
+    setToastPosition(value);
+    try {
+      await api.setSetting("toast_position", value);
+      notify("Trophy popup position saved");
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
+  async function saveSgdbKey() {
+    const value = sgdbKey.trim();
+    try {
+      await api.setSetting("steamgriddb_key", value);
+      setSgdbKey(value);
+      notify(
+        value
+          ? "SteamGridDB key saved — portrait covers fill in as you browse"
+          : "SteamGridDB key cleared"
       );
     } catch (error) {
       notify(String(error));
@@ -142,6 +173,99 @@ export default function Settings({ notify }: SettingsProps) {
       <section className="panel">
         <div className="panel-head">
           <div>
+            <h2>Account</h2>
+            <p className="subtle">
+              Signing in lets friends you add see which game you are playing and
+              what you just unlocked. Game files, folders and playtime totals are
+              never shared.
+            </p>
+          </div>
+          {social.session && social.profile && (
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => {
+                void social.signOut().then(() => notify("Signed out"));
+              }}
+            >
+              Sign out
+            </button>
+          )}
+        </div>
+
+        {!social.configured && (
+          <p className="subtle">
+            No Supabase project is configured in this build, so social features are
+            off.
+          </p>
+        )}
+
+        {social.configured && social.session && social.profile && (
+          <>
+            <div className="settings-row">
+              <span className="settings-label">Signed in as</span>
+              <span className="settings-value">{social.session.user.email}</span>
+            </div>
+
+            <div className="settings-row">
+              <span className="settings-label">Friend code</span>
+              <span className="settings-value">{social.profile.friend_code}</span>
+            </div>
+
+            <label className="toggle-row">
+              <input
+                type="checkbox"
+                checked={social.profile.share_activity}
+                onChange={(event) => {
+                  void social
+                    .setSharing(event.target.checked)
+                    .then(() =>
+                      notify(
+                        event.target.checked
+                          ? "Friends can see your activity again"
+                          : "Your activity is hidden from friends"
+                      )
+                    )
+                    .catch((error: unknown) => notify(String(error)));
+                }}
+              />
+              <span>Share my activity with friends</span>
+            </label>
+
+            <div className="settings-row">
+              <span className="settings-label">Display name</span>
+              <span className="settings-value">{social.profile.display_name}</span>
+            </div>
+            <span className="subtle tiny">
+              Friends see the name from your Kestrel profile — change it on the
+              Profile page.
+            </span>
+          </>
+        )}
+
+        {social.configured && social.session && !social.profile && (
+          <p className="subtle">Setting up your account…</p>
+        )}
+
+        {social.configured && !social.session && (
+          <div className="settings-inline">
+            <span className="subtle">
+              You are using Kestrel without an account right now.
+            </span>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => social.clearSkip()}
+            >
+              Sign in
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
             <h2>Startup</h2>
             <p className="subtle">
               Adds Kestrel to your Windows login items. It opens straight into the system tray,
@@ -208,6 +332,23 @@ export default function Settings({ notify }: SettingsProps) {
           </span>
         </label>
 
+        <div className="settings-inline">
+          <span className="settings-label">Trophy popup position</span>
+          <select
+            className="ach-sort"
+            value={toastPosition}
+            onChange={(event) => void saveToastPosition(event.target.value)}
+            aria-label="Trophy popup position"
+          >
+            <option value="top-right">Top right</option>
+            <option value="top-center">Top center</option>
+            <option value="top-left">Top left</option>
+            <option value="bottom-right">Bottom right</option>
+            <option value="bottom-center">Bottom center</option>
+            <option value="bottom-left">Bottom left</option>
+          </select>
+        </div>
+
         <ul className="path-list">
           <li>Goldberg / GSE Saves → AppData\Goldberg SteamEmu Saves &amp; GSE Saves</li>
           <li>CODEX / RUNE / OnlineFix → Public Documents\Steam &amp; OnlineFix</li>
@@ -231,6 +372,34 @@ export default function Settings({ notify }: SettingsProps) {
           <li>Epic Games, GOG Games, EA Games, Origin Games, Riot Games, XboxGames</li>
           <li>Any folder named “Games” at the root of a drive</li>
         </ul>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Portrait box art</h2>
+            <p className="subtle">
+              Steam serves 600×900 library art for most games. For the ones it skips,
+              Kestrel asks SteamGridDB for a portrait cover instead of stretching a wide
+              header. Create a free key at steamgriddb.com under Profile → Preferences →
+              API, then paste it here. It stays on this machine.
+            </p>
+          </div>
+        </div>
+        <div className="settings-inline">
+          <input
+            className="settings-input"
+            type="password"
+            value={sgdbKey}
+            placeholder="SteamGridDB API key"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setSgdbKey(event.target.value)}
+          />
+          <button type="button" className="btn primary" onClick={() => void saveSgdbKey()}>
+            Save key
+          </button>
+        </div>
       </section>
 
       <section className="panel">
@@ -262,7 +431,7 @@ export default function Settings({ notify }: SettingsProps) {
           <div>
             <h2>About Kestrel</h2>
             <p className="subtle">
-              Version 0.1.0 · Rust core, Tauri shell. Idle cost is a single SQLite
+              Version 0.1.1 · Rust core, Tauri shell. Idle cost is a single SQLite
               connection; nothing polls while you are not playing.
             </p>
           </div>

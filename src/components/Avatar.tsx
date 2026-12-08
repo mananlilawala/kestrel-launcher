@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { initials } from "../format";
 
 interface AvatarProps {
@@ -16,9 +17,20 @@ export default function Avatar({
   size = "md",
   className = "",
 }: AvatarProps) {
+  // A removed or expired picture should not leave a broken image behind.
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    setBroken(false);
+  }, [src]);
+
   return (
     <span className={`avatar ${size} ${className}`} style={{ background: accent }}>
-      {src ? <img src={src} alt="" /> : initials(name)}
+      {src && !broken ? (
+        <img src={src} alt="" onError={() => setBroken(true)} />
+      ) : (
+        initials(name)
+      )}
     </span>
   );
 }

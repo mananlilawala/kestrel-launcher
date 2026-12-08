@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
-import type { Collection, Game, Profile, RunningGame, ScannedGame } from "../types";
+import type {
+  Achievement,
+  Collection,
+  Game,
+  Profile,
+  RunningGame,
+  ScannedGame,
+} from "../types";
 import GameCard from "../components/GameCard";
+import { AchievementIcon } from "../components/AchievementIcon";
 import { formatPlaytime } from "../format";
 
 type SortOption = "recent" | "title" | "playtime" | "achievements";
@@ -43,6 +51,10 @@ export default function Library({
   const [filter, setFilter] = useState<string>("all");
   const [collections, setCollections] = useState<Collection[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>("recent");
+  const [focusedId, setFocusedId] = useState<number | null>(null);
+  const [railAchievements, setRailAchievements] = useState<Achievement[]>([]);
+  const [railLoading, setRailLoading] = useState(false);
+  const achievementCache = useRef(new Map<number, Achievement[]>());
 
   const totalPlaytime = games.reduce((sum, game) => sum + game.totalSeconds, 0);
 
@@ -121,6 +133,54 @@ export default function Library({
   }, [games, query, filter, sortBy, collectionGameIds]);
 
   const favorites = games.filter((game) => game.favorite).length;
+
+  // The rail previews whichever card the pointer is over, otherwise the game you
+  // are most likely to open next.
+  const railGame = useMemo(
+    () =>
+      games.find((game) => game.id === focusedId) ??
+      filtered[0] ??
+      continueGames[0] ??
+      null,
+    [games, focusedId, filtered, continueGames]
+  );
+
+  const railGameId = railGame?.id ?? null;
+
+  useEffect(() => {
+    if (!railGameId) {
+      setRailAchievements([]);
+      setRailLoading(false);
+      return;
+    }
+    const cached = achievementCache.current.get(railGameId);
+    if (cached) {
+      setRailAchievements(cached);
+      setRailLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setRailLoading(true);
+    void api
+      .listAchievements(railGameId)
+      .then((list) => {
+        achievementCache.current.set(railGameId, list);
+        if (!cancelled) setRailAchievements(list);
+      })
+      .catch(() => {
+        if (!cancelled) setRailAchievements([]);
+      })
+      .finally(() => {
+        if (!cancelled) setRailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [railGameId]);
+
+  const railUnlocked = railAchievements.filter((item) => item.unlocked).length;
+  const railTotal = railAchievements.length;
+  const railPercent = railTotal > 0 ? Math.round((railUnlocked / railTotal) * 100) : 0;
 
   async function toggleFavorite(game: Game) {
     try {
@@ -264,6 +324,65 @@ export default function Library({
     }
   }
 
+  const achievementRail = railGame ? (
+    <aside className="library-rail">
+      <div className="rail-head">
+        <span className="sidebar-label">Achievements</span>
+        <span className="rail-count">
+          {railUnlocked}/{railTotal}
+        </span>
+      </div>
+      <h3 className="rail-title" title={railGame.title}>
+        {railGame.title}
+      </h3>
+      <div className="rail-progress">
+        <span style={{ width: `${railPercent}%` }} />
+      </div>
+      <p className="subtle tiny">
+        {railLoading
+          ? "Reading achievements…"
+          : railTotal === 0
+            ? "Nothing synced yet — open the game page to sync it."
+            : `${railUnlocked} of ${railTotal} unlocked · ${railPercent}%`}
+      </p>
+      {railTotal > 0 && (
+        <ul className="rail-list">
+          {railAchievements.slice(0, 7).map((item) => (
+            <li key={item.id} className={item.unlocked ? "is-unlocked" : ""}>
+              <span className="rail-ach-icon">
+                <AchievementIcon
+                  src={item.iconUrl}
+                  alt={item.title}
+                  locked={!item.unlocked}
+                />
+              </span>
+              <span className="rail-ach-text">
+                <b>{item.title}</b>
+                <i>
+                  {item.unlocked
+                    ? "Unlocked"
+                    : item.globalPercent != null
+                      ? `${item.globalPercent.toFixed(1)}% of players`
+                      : "Locked"}
+                </i>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {railTotal > 7 && (
+        <span className="subtle tiny">+{railTotal - 7} more on the game page</span>
+      )}
+      <button
+        type="button"
+        className="btn ghost small"
+        onClick={() => onOpen(railGame.id)}
+      >
+        Open game page
+      </button>
+    </aside>
+  ) : null;
+
   return (
     <div className="page">
       <header className="page-head">
@@ -361,6 +480,8 @@ export default function Library({
         </label>
       </div>
 
+      <div className="library-body">
+      <div className="library-main">
       {!query.trim() && filter === "all" && continueGames.length > 0 && (
         <section className="continue">
           <div className="continue-head">
@@ -369,16 +490,21 @@ export default function Library({
           </div>
           <div className="continue-row">
             {continueGames.map((game, index) => (
-              <GameCard
+              <div
                 key={game.id}
-                game={game}
-                index={index}
-                running={running.some((item) => item.gameId === game.id)}
-                onOpen={onOpen}
-                onPlay={playOrLink}
-                onStop={onStop}
-                onToggleFavorite={toggleFavorite}
-              />
+                className="card-slot"
+                onMouseEnter={() => setFocusedId(game.id)}
+              >
+                <GameCard
+                  game={game}
+                  index={index}
+                  running={running.some((item) => item.gameId === game.id)}
+                  onOpen={onOpen}
+                  onPlay={playOrLink}
+                  onStop={onStop}
+                  onToggleFavorite={toggleFavorite}
+                />
+              </div>
             ))}
           </div>
         </section>
@@ -411,19 +537,28 @@ export default function Library({
       ) : (
         <div className="game-grid">
           {filtered.map((game, index) => (
-            <GameCard
+            <div
               key={game.id}
-              game={game}
-              index={index}
-              running={running.some((item) => item.gameId === game.id)}
-              onOpen={onOpen}
-              onPlay={playOrLink}
-              onStop={onStop}
-              onToggleFavorite={toggleFavorite}
-            />
+              className="card-slot"
+              onMouseEnter={() => setFocusedId(game.id)}
+            >
+              <GameCard
+                game={game}
+                index={index}
+                running={running.some((item) => item.gameId === game.id)}
+                onOpen={onOpen}
+                onPlay={playOrLink}
+                onStop={onStop}
+                onToggleFavorite={toggleFavorite}
+              />
+            </div>
           ))}
         </div>
       )}
+      </div>
+
+      {achievementRail}
+      </div>
 
       {results && (
         <div className="modal-overlay" onClick={() => setResults(null)}>

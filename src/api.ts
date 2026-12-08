@@ -85,6 +85,10 @@ export const api = {
   backupDatabase: (path: string) => invoke<void>("backup_database", { path }),
 
   settings: () => invoke<Record<string, string>>("get_settings"),
+  sgdbPortrait: (appid: number | null, title: string) =>
+    invoke<string | null>("sgdb_portrait", { appid, title }),
+  cataloguePosters: (appids: number[]) =>
+    invoke<Record<string, string>>("catalogue_posters", { appids }),
   setSetting: (key: string, value: string) =>
     invoke<void>("set_setting", { key, value }),
   testAchievementNotification: () =>

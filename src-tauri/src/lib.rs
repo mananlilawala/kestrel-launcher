@@ -5,6 +5,7 @@ mod db;
 mod models;
 mod process;
 mod scanner;
+mod sgdb;
 mod tracker;
 mod unlockwatch;
 mod watcher;
@@ -157,6 +158,8 @@ pub fn run() {
             commands::backup_database,
             commands::get_settings,
             commands::set_setting,
+            commands::sgdb_portrait,
+            commands::catalogue_posters,
             commands::window_minimize,
             commands::window_toggle_maximize,
             commands::window_close,

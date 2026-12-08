@@ -1,6 +1,8 @@
 import type { Game, Profile } from "../types";
 import type { Route } from "../App";
 import Avatar from "./Avatar";
+import { CatalogueImage } from "./CatalogueImage";
+import { useSocial } from "../SocialProvider";
 
 interface SidebarProps {
   profiles: Profile[];
@@ -11,7 +13,7 @@ interface SidebarProps {
 }
 
 const NAV: {
-  key: "home" | "discover" | "library" | "profile" | "settings";
+  key: "home" | "discover" | "library" | "friends" | "messages" | "profile" | "settings";
   label: string;
   path: string;
 }[] = [
@@ -29,6 +31,16 @@ const NAV: {
     key: "library",
     label: "Library",
     path: "M4 5.5h6v6H4zM14 5.5h6v6h-6zM4 14.5h6v6H4zM14 14.5h6v6h-6z",
+  },
+  {
+    key: "friends",
+    label: "Friends",
+    path: "M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11zm0 2.2c-3.1 0-5.6 1.7-5.6 3.8V20h11.2v-3c0-2.1-2.5-3.8-5.6-3.8zM16.5 11a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4zm.4 2.3c-.5 0-1 .1-1.5.2 1.3.9 2.1 2.1 2.1 3.5v3h3.4v-2.4c0-1.9-1.8-3.4-4-4.3z",
+  },
+  {
+    key: "messages",
+    label: "Messages",
+    path: "M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9.2L5 20v-3.5H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",
   },
   {
     key: "profile",
@@ -50,6 +62,7 @@ export default function Sidebar({
   onNavigate,
 }: SidebarProps) {
   const active = profiles.find((profile) => profile.id === activeId) ?? null;
+  const { profile: socialProfile } = useSocial();
   const currentPage =
     route.page === "game"
       ? "library"
@@ -60,21 +73,21 @@ export default function Sidebar({
   return (
     <aside className="sidebar">
       <div className="brand">
-        <svg viewBox="0 0 32 32" className="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 1024 1024" className="brand-mark" aria-hidden="true">
           <path
-            d="M4 26 L14 6 L18 6 L11 20 L20 20 L26 26 Z"
+            d="M512 292 L150 430 L420 548 L470 650 L470 762 L512 722 L554 762 L554 650 L604 548 L874 430 Z"
             fill="currentColor"
-            opacity="0.92"
           />
-          <path d="M17 6 L26 6 L21.5 14 Z" fill="currentColor" opacity="0.55" />
-        </svg>
+      </svg>
         <div className="brand-text">
           <span className="brand-name">KESTREL</span>
           <span className="brand-tag">hydra-inspired launcher</span>
         </div>
       </div>
 
-      <nav className="nav">
+      <div className="sidebar-nav-group">
+        <span className="sidebar-label">Browse</span>
+        <nav className="nav">
         {NAV.map((item) => (
           <button
             key={item.key}
@@ -95,7 +108,8 @@ export default function Sidebar({
             {item.label}
           </button>
         ))}
-      </nav>
+        </nav>
+      </div>
 
       {games.length > 0 && (
         <div className="sidebar-games">
@@ -111,7 +125,14 @@ export default function Sidebar({
                 onClick={() => onNavigate({ page: "game", id: game.id })}
                 title={game.title}
               >
-                <span className="sidebar-game-dot" />
+                <span className="sidebar-game-thumb">
+                  <CatalogueImage
+                    title={game.title}
+                    appid={game.appid}
+                    sources={[game.coverUrl]}
+                    variant="poster"
+                  />
+                </span>
                 <span className="sidebar-game-title">{game.title}</span>
               </button>
             ))}
@@ -129,12 +150,12 @@ export default function Sidebar({
         >
           <Avatar
             name={active?.name ?? "Player"}
-            src={active?.avatar}
+            src={socialProfile?.profile_logo ?? active?.avatar}
             accent={active?.accent ?? "#e8873a"}
           />
           <span className="profile-switch-name">
             {active?.name ?? "Player"}
-            <span className="profile-switch-meta">Local profile</span>
+            <span className="profile-switch-meta">Your profile</span>
           </span>
         </button>
       </div>

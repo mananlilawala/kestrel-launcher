@@ -1,5 +1,56 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../api";
 import { gradientFor, initials } from "../format";
+
+/** Steam's resolved 600x900 art per App ID, batched into one store request. */
+const steamPosterCache = new Map<number, string | null>();
+const pendingPosters = new Map<number, Array<(url: string | null) => void>>();
+let posterFlush: number | null = null;
+
+async function flushPosterRequests() {
+  const batch = Array.from(pendingPosters.keys());
+  const waiters = new Map(pendingPosters);
+  pendingPosters.clear();
+  let resolved: Record<string, string> = {};
+  try {
+    resolved = await api.cataloguePosters(batch);
+  } catch {
+    resolved = {};
+  }
+  for (const appid of batch) {
+    const url = resolved[String(appid)] ?? null;
+    steamPosterCache.set(appid, url);
+    for (const resolve of waiters.get(appid) ?? []) resolve(url);
+  }
+}
+
+function requestSteamPoster(appid: number): Promise<string | null> {
+  const cached = steamPosterCache.get(appid);
+  if (cached !== undefined) return Promise.resolve(cached);
+  return new Promise((resolve) => {
+    const list = pendingPosters.get(appid) ?? [];
+    list.push(resolve);
+    pendingPosters.set(appid, list);
+    if (posterFlush === null) {
+      posterFlush = window.setTimeout(() => {
+        posterFlush = null;
+        void flushPosterRequests();
+      }, 60);
+    }
+  });
+}
+
+/** SteamGridDB lookups, shared by every card and spaced out politely. */
+const portraitCache = new Map<string, string | null>();
+let portraitQueue: Promise<unknown> = Promise.resolve();
+
+function queuePortrait(task: () => Promise<string | null>): Promise<string | null> {
+  const run = portraitQueue
+    .then(() => new Promise((resolve) => setTimeout(resolve, 200)))
+    .then(task);
+  portraitQueue = run.catch(() => undefined);
+  return run;
+}
 
 interface CatalogueImageProps {
   title: string;
@@ -42,12 +93,12 @@ export function CatalogueImage({
 
     if (appid) {
       if (variant === "poster") {
-        // Steam's portrait library art fits the tall card far better than a header.
-        // Older titles predate library art, so fall back through header + capsule.
-        if (assetFirst) for (const url of provided) push(url);
+        // The hashed 600x900 capsule from Steam's store API is injected as the
+        // first candidate by the component. These flat guesses only rescue very
+        // old titles, so they sit after the caller's own art.
+        for (const url of provided) push(url);
         pushSteam("library_600x900.jpg", appid);
         pushSteam("library_600x900_2x.jpg", appid);
-        if (!assetFirst) for (const url of provided) push(url);
         pushSteam("header.jpg", appid);
         pushSteam("capsule_616x353.jpg", appid);
         pushSteam("capsule_231x87.jpg", appid);
@@ -71,25 +122,88 @@ export function CatalogueImage({
     return list;
   }, [appid, sources, variant]);
 
-  const candidatesKey = candidates.join("|");
+  const [sgdb, setSgdb] = useState<string | null>(null);
+  const [steamPoster, setSteamPoster] = useState<string | null>(null);
+  const [steamChecked, setSteamChecked] = useState(false);
+
+  // Ask Steam's store API for the real portrait capsule before falling back.
+  useEffect(() => {
+    if (variant !== "poster" || !appid) {
+      setSteamChecked(true);
+      return;
+    }
+    let cancelled = false;
+    void requestSteamPoster(appid).then((url) => {
+      if (cancelled) return;
+      if (url) setSteamPoster(url);
+      setSteamChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [variant, appid]);
+
+  const all = [
+    ...(sgdb ? [sgdb] : []),
+    ...(steamPoster ? [steamPoster] : []),
+    ...candidates,
+  ];
+  const candidatesKey = all.join("|");
   const prevKeyRef = useRef(candidatesKey);
   const [index, setIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [wide, setWide] = useState(false);
 
   useEffect(() => {
     if (prevKeyRef.current !== candidatesKey) {
       prevKeyRef.current = candidatesKey;
       setIndex(0);
       setLoaded(false);
+      setWide(false);
     }
   }, [candidatesKey]);
 
-  const currentSrc = candidates[index] ?? null;
+  // Only once we know Steam had no portrait art do we ask SteamGridDB for one.
+  useEffect(() => {
+    if (!wide || sgdb || !steamChecked) return;
+    const cacheKey = appid ? `steam:${appid}` : `title:${title.trim().toLowerCase()}`;
+    if (portraitCache.has(cacheKey)) {
+      const hit = portraitCache.get(cacheKey) ?? null;
+      if (hit) setSgdb(hit);
+      return;
+    }
+    let cancelled = false;
+    void queuePortrait(() => api.sgdbPortrait(appid ?? null, title))
+      .then((url) => {
+        portraitCache.set(cacheKey, url);
+        if (!cancelled && url) setSgdb(url);
+      })
+      .catch(() => {
+        portraitCache.set(cacheKey, null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wide, sgdb, steamChecked, appid, title]);
+
+  const currentSrc = all[index] ?? null;
+
+  // Game has no portrait art: a 16:9 header would be cropped into a hard slice,
+  // so show the whole image over a dimmed, cover-scaled copy of itself.
+  const fillStyle =
+    wide && currentSrc
+      ? {
+          backgroundImage: `linear-gradient(180deg, rgba(8, 8, 10, 0.74), rgba(8, 8, 10, 0.88)), url("${currentSrc}")`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          backgroundRepeat: "no-repeat",
+        }
+      : null;
 
   return (
     <div
       className={`cat-img-wrap ${className}`}
-      style={{ background: gradientFor(title) }}
+      style={{ background: gradientFor(title), ...(fillStyle ?? {}) }}
     >
       <span className="cat-img-initials" aria-hidden="true">
         {initials(title)}
@@ -98,7 +212,9 @@ export function CatalogueImage({
         <img
           key={currentSrc}
           ref={(img) => {
+            // Cached images can finish before React's onLoad listener attaches.
             if (img?.complete && img.naturalWidth > 0 && !loaded) {
+              setWide(img.naturalWidth / img.naturalHeight > 1.15);
               setLoaded(true);
             }
           }}
@@ -106,14 +222,19 @@ export function CatalogueImage({
           alt={title}
           loading="lazy"
           decoding="async"
-          className={`cat-img${loaded ? " cat-img--loaded" : ""}`}
-          onLoad={() => setLoaded(true)}
+          className={`cat-img${loaded ? " cat-img--loaded" : ""}${wide ? " cat-img--wide" : ""}`}
+          onLoad={(event) => {
+            const img = event.currentTarget;
+            setWide(img.naturalWidth > 0 && img.naturalWidth / img.naturalHeight > 1.15);
+            setLoaded(true);
+          }}
           onError={() => {
             setLoaded(false);
-            if (index + 1 < candidates.length) {
+            setWide(false);
+            if (index + 1 < all.length) {
               setIndex((i) => i + 1);
             } else {
-              setIndex(candidates.length);
+              setIndex(all.length);
             }
           }}
         />

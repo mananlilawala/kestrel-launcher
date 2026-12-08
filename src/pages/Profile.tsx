@@ -13,6 +13,7 @@ import type {
 import { formatDate, formatPlaytime, initials } from "../format";
 import { CatalogueImage } from "../components/CatalogueImage";
 import Avatar from "../components/Avatar";
+import { useSocial } from "../SocialProvider";
 
 interface ProfilePageProps {
   profile: Profile | null;
@@ -23,7 +24,7 @@ interface ProfilePageProps {
   notify: (message: string) => void;
 }
 
-const ACCENTS = ["#e8873a", "#6ee7b7", "#7aa2ff", "#f472b6", "#facc15", "#a78bfa"];
+const ACCENTS = ["#da70d6", "#6ee7b7", "#7aa2ff", "#f472b6", "#facc15", "#a78bfa"];
 
 type TabKey = "library" | "achievements";
 
@@ -113,6 +114,58 @@ export default function ProfilePage({
   const [draftAccent, setDraftAccent] = useState(ACCENTS[0]);
   const [draftAvatar, setDraftAvatar] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const {
+    status: socialStatus,
+    profile: socialProfile,
+    uploadProfileImage,
+    removeProfileImage,
+  } = useSocial();
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [bannerBusy, setBannerBusy] = useState(false);
+  const [logoBroken, setLogoBroken] = useState(false);
+  const [bannerBroken, setBannerBroken] = useState(false);
+  const logoRef = useRef<HTMLInputElement | null>(null);
+  const bannerRef = useRef<HTMLInputElement | null>(null);
+
+  const signedIn = socialStatus === "signed-in" && socialProfile !== null;
+  const sharedLogo =
+    !logoBroken && socialProfile?.profile_logo ? socialProfile.profile_logo : null;
+  const sharedBanner =
+    !bannerBroken && socialProfile?.profile_banner ? socialProfile.profile_banner : null;
+
+  async function pickShared(file: File | undefined, target: "logo" | "banner") {
+    if (!file) return;
+    const setBusy = target === "logo" ? setLogoBusy : setBannerBusy;
+    setBusy(true);
+    try {
+      await uploadProfileImage(file, target);
+      if (target === "logo") setLogoBroken(false);
+      else setBannerBroken(false);
+      notify(
+        target === "logo"
+          ? "Logo saved — your friends can see it"
+          : "Banner saved — your friends can see it"
+      );
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearShared(target: "logo" | "banner") {
+    const setBusy = target === "logo" ? setLogoBusy : setBannerBusy;
+    setBusy(true);
+    try {
+      await removeProfileImage(target);
+      notify(target === "logo" ? "Logo removed" : "Banner removed");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -290,14 +343,23 @@ export default function ProfilePage({
   return (
     <div className="page profile-page">
       <section className="profile-cover">
-        {bannerGame && (
-          <CatalogueImage
-            title={bannerGame.title}
-            appid={bannerGame.appid}
-            variant="hero"
-            sources={[bannerGame.coverUrl]}
-            className="profile-cover-img"
+        {sharedBanner ? (
+          <img
+            className="profile-cover-img profile-cover-banner"
+            src={sharedBanner}
+            alt=""
+            onError={() => setBannerBroken(true)}
           />
+        ) : (
+          bannerGame && (
+            <CatalogueImage
+              title={bannerGame.title}
+              appid={bannerGame.appid}
+              variant="hero"
+              sources={[bannerGame.coverUrl]}
+              className="profile-cover-img"
+            />
+          )
         )}
         <div className="profile-cover-scrim" />
 
@@ -313,7 +375,7 @@ export default function ProfilePage({
         <div className="profile-identity">
           <Avatar
             name={profile.name}
-            src={profile.avatar}
+            src={sharedLogo ?? profile.avatar}
             accent={profile.accent}
             size="xl"
             className="profile-avatar"
@@ -321,7 +383,9 @@ export default function ProfilePage({
           <div className="profile-identity-text">
             <div className="profile-name-row">
               <h1>{profile.name}</h1>
-              <span className="profile-chip">Local profile</span>
+              <span className="profile-chip">
+                {signedIn ? "Shared with friends" : "This device only"}
+              </span>
             </div>
             <p className="profile-meta">
               Member since {memberSince} · {stats?.games ?? games.length} games ·{" "}
@@ -529,44 +593,6 @@ export default function ProfilePage({
               </div>
             )}
           </section>
-
-          <section className="rail-card">
-            <h2 className="rail-title">Recent activity</h2>
-            {sessions.length === 0 ? (
-              <p className="subtle tiny rail-empty">
-                Play a game and your sessions land here automatically.
-              </p>
-            ) : (
-              <div className="rail-activity">
-                {sessions.slice(0, 5).map((session) => {
-                  const game = gameById.get(session.gameId);
-                  return (
-                    <button
-                      key={session.id}
-                      type="button"
-                      className="rail-activity-row"
-                      onClick={() => onOpenGame(session.gameId)}
-                      title={session.gameTitle}
-                    >
-                      <span className="rail-activity-thumb">
-                        <CatalogueImage
-                          title={session.gameTitle}
-                          appid={game?.appid ?? null}
-                          sources={[game?.coverUrl ?? null]}
-                        />
-                      </span>
-                      <span className="rail-activity-text">
-                        <span className="rail-activity-game">{session.gameTitle}</span>
-                        <span className="rail-activity-time">
-                          {formatPlaytime(session.seconds)} · {formatDate(session.endedAt)}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
         </aside>
       </div>
 
@@ -576,7 +602,11 @@ export default function ProfilePage({
             <div className="modal-head">
               <div>
                 <h2>Edit profile</h2>
-                <p className="subtle">Everything stays on this PC.</p>
+                <p className="subtle">
+                  {signedIn
+                    ? "Only your friends can see your profile."
+                    : "Saved on this PC only — sign in to share with friends."}
+                </p>
               </div>
               <button
                 type="button"
@@ -592,7 +622,7 @@ export default function ProfilePage({
               <div className="profile-avatar-edit">
                 <Avatar
                   name={draftName || profile.name}
-                  src={draftAvatar}
+                  src={signedIn ? sharedLogo : draftAvatar}
                   accent={draftAccent}
                   size="xl"
                   className="profile-avatar"
@@ -601,15 +631,20 @@ export default function ProfilePage({
                   <button
                     type="button"
                     className="btn ghost btn-sm"
-                    onClick={() => fileRef.current?.click()}
+                    disabled={signedIn && logoBusy}
+                    onClick={() => (signedIn ? logoRef.current : fileRef.current)?.click()}
                   >
-                    Upload picture
+                    {signedIn && logoBusy ? "Saving…" : "Upload picture"}
                   </button>
-                  {draftAvatar && (
+                  {(signedIn ? sharedLogo : draftAvatar) && (
                     <button
                       type="button"
                       className="btn ghost btn-sm"
-                      onClick={() => setDraftAvatar(null)}
+                      disabled={signedIn && logoBusy}
+                      onClick={() => {
+                        if (signedIn) void clearShared("logo");
+                        else setDraftAvatar(null);
+                      }}
                     >
                       Remove
                     </button>
@@ -624,7 +659,21 @@ export default function ProfilePage({
                       event.target.value = "";
                     }}
                   />
-                  <span className="hint">Cropped square, saved locally.</span>
+                  <input
+                    ref={logoRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="visually-hidden"
+                    onChange={(event) => {
+                      void pickShared(event.target.files?.[0], "logo");
+                      event.target.value = "";
+                    }}
+                  />
+                  <span className="hint">
+                    {signedIn
+                      ? "Square image or animated GIF. Your friends see this."
+                      : "Cropped square, saved on this PC."}
+                  </span>
                 </div>
               </div>
 
@@ -667,10 +716,73 @@ export default function ProfilePage({
                   ))}
                 </div>
               </div>
+
+              <div className="field">
+                <label htmlFor="profile-banner">Banner</label>
+                {!signedIn ? (
+                  <p className="hint">
+                    Sign in from Settings to share a banner with your friends.
+                  </p>
+                ) : (
+                  <div className="profile-share">
+                    <div className="profile-share-row">
+                      <span className="profile-share-thumb">
+                        {sharedBanner ? (
+                          <img
+                            src={sharedBanner}
+                            alt=""
+                            onError={() => setBannerBroken(true)}
+                          />
+                        ) : (
+                          <span className="profile-share-empty">—</span>
+                        )}
+                      </span>
+                      <div className="profile-share-text">
+                        <span className="hint">
+                          Wide image or animated GIF behind your profile header.
+                        </span>
+                      </div>
+                      <div className="profile-share-actions">
+                        <button
+                          type="button"
+                          className="btn ghost btn-sm"
+                          disabled={bannerBusy}
+                          onClick={() => bannerRef.current?.click()}
+                        >
+                          {bannerBusy ? "Saving…" : sharedBanner ? "Replace" : "Upload"}
+                        </button>
+                        {sharedBanner && (
+                          <button
+                            type="button"
+                            className="btn ghost btn-sm"
+                            disabled={bannerBusy}
+                            onClick={() => void clearShared("banner")}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        ref={bannerRef}
+                        id="profile-banner"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="visually-hidden"
+                        onChange={(event) => {
+                          void pickShared(event.target.files?.[0], "banner");
+                          event.target.value = "";
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="modal-foot">
-              <span className="subtle tiny">One profile, no sign-in.</span>
+              <span className="subtle tiny">
+                {signedIn ? "Visible only to your friends." : "Saved on this PC only."}
+              </span>
               <div className="head-actions">
                 <button
                   type="button"

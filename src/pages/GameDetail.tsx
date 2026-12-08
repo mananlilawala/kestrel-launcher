@@ -125,6 +125,10 @@ export default function GameDetail({
   const activeMedia = mediaItems[mediaIndex] ?? null;
 
   const unlocked = achievements.filter((item) => item.unlocked).length;
+  const unlockedList = useMemo(
+    () => achievements.filter((item) => item.unlocked),
+    [achievements]
+  );
   const progress = achievements.length
     ? Math.round((unlocked / achievements.length) * 100)
     : 0;
@@ -568,7 +572,7 @@ export default function GameDetail({
             </section>
           )}
 
-          <section className="panel">
+          <section className="panel" id="achievements">
             <div className="panel-head">
               <div>
                 <h2>Achievements</h2>
@@ -706,6 +710,72 @@ export default function GameDetail({
         </div>
 
         <aside className="detail-side">
+          <section className="panel side-card detail-ach-card">
+            <div className="side-card-head">
+              <h3>Achievements</h3>
+              <span className="rail-count">
+                {unlocked}/{achievements.length}
+              </span>
+            </div>
+            <div className="rail-progress">
+              <span style={{ width: `${progress}%` }} />
+            </div>
+            {achievements.length === 0 ? (
+              <p className="subtle tiny" style={{ marginTop: 10 }}>
+                Nothing loaded yet — sync below, or add the Steam App ID.
+              </p>
+            ) : (
+              <p className="subtle tiny" style={{ marginTop: 8 }}>
+                {progress}% complete · {unlockedList.length} unlocked
+              </p>
+            )}
+            {unlockedList.length > 0 && (
+              <ul className="rail-list detail-ach-list">
+                {unlockedList.slice(0, 8).map((item) => (
+                  <li key={item.id} className="is-unlocked">
+                    <span className="rail-ach-icon">
+                      <AchievementIcon
+                        src={item.iconUrl ?? item.iconGrayUrl}
+                        alt={item.title}
+                        locked={false}
+                      />
+                    </span>
+                    <span className="rail-ach-text">
+                      <b>{item.title}</b>
+                      <i>{item.unlockTime ? formatDate(item.unlockTime) : "Unlocked"}</i>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {achievements.length > 0 && unlockedList.length === 0 && (
+              <p className="subtle tiny">
+                Nothing unlocked yet — the next trophy lands here.
+              </p>
+            )}
+            <div className="side-card-actions">
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={sync}
+                disabled={syncing || !game.appid}
+              >
+                {syncing ? "Syncing…" : "Sync"}
+              </button>
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() =>
+                  document
+                    .getElementById("achievements")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                }
+              >
+                See all
+              </button>
+            </div>
+          </section>
+
           {storeDetails && (
             <section className="panel side-card">
               <h3 style={{ marginBottom: 12 }}>Details</h3>

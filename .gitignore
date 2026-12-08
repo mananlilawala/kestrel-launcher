@@ -13,3 +13,6 @@ src-tauri/gen
 .env
 .env.*
 !.env.example
+
+# Built installers (regenerate with installer/kestrel.nsi)
+release/

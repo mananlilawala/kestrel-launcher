@@ -22,17 +22,34 @@ const GENRE_TAGS: { tag: string | null; label: string }[] = [
   { tag: "1685", label: "Co-op" },
 ];
 
+const discoverCache: {
+  loaded: boolean;
+  query: string;
+  activeTag: string | null;
+  results: CatalogueGame[];
+  hasMore: boolean;
+  nextStart: number;
+} = {
+  loaded: false,
+  query: "",
+  activeTag: null,
+  results: [],
+  hasMore: false,
+  nextStart: 0,
+};
+
 export default function Discover({
-  initialQuery = "",
+  initialQuery,
   onOpenCatalogueGame,
   notify,
 }: DiscoverProps) {
-  const [query, setQuery] = useState(initialQuery);
-  const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [results, setResults] = useState<CatalogueGame[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [nextStart, setNextStart] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const effectiveInitial = initialQuery ?? discoverCache.query;
+  const [query, setQuery] = useState(effectiveInitial);
+  const [activeTag, setActiveTag] = useState<string | null>(discoverCache.activeTag);
+  const [results, setResults] = useState<CatalogueGame[]>(discoverCache.results);
+  const [hasMore, setHasMore] = useState(discoverCache.hasMore);
+  const [nextStart, setNextStart] = useState(discoverCache.nextStart);
+  const [loading, setLoading] = useState(!discoverCache.loaded);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const loadPage = useCallback(
@@ -43,9 +60,19 @@ export default function Discover({
       try {
         const page = await api.searchCatalogue(term, tag, start, 50);
         setResults((prev) => {
-          if (!append) return page.items;
-          const seen = new Set(prev.map((g) => g.appid));
-          return [...prev, ...page.items.filter((g) => !seen.has(g.appid))];
+          const nextResults = !append
+            ? page.items
+            : (() => {
+                const seen = new Set(prev.map((g) => g.appid));
+                return [...prev, ...page.items.filter((g) => !seen.has(g.appid))];
+              })();
+          discoverCache.loaded = true;
+          discoverCache.query = term;
+          discoverCache.activeTag = tag;
+          discoverCache.results = nextResults;
+          discoverCache.hasMore = page.hasMore;
+          discoverCache.nextStart = page.nextStart;
+          return nextResults;
         });
         setHasMore(page.hasMore);
         setNextStart(page.nextStart);
@@ -60,10 +87,21 @@ export default function Discover({
   );
 
   useEffect(() => {
-    setQuery(initialQuery);
+    if (initialQuery !== undefined) {
+      setQuery(initialQuery);
+    }
   }, [initialQuery]);
 
   useEffect(() => {
+    if (
+      discoverCache.loaded &&
+      query === discoverCache.query &&
+      activeTag === discoverCache.activeTag
+    ) {
+      setLoading(false);
+      return;
+    }
+
     const timer = window.setTimeout(() => {
       void loadPage(query, activeTag, 0, false);
     }, 260);
@@ -122,24 +160,23 @@ export default function Discover({
       ) : (
         <>
           <div className="catalogue-grid">
-            {results.map((game, index) => (
+            {results.map((game) => (
               <button
                 key={game.appid}
                 type="button"
-                className="cat-card anim-card"
-                style={{ animationDelay: `${Math.min(index, 20) * 20}ms` }}
+                className="cat-card"
+                title={game.title}
                 onClick={() => onOpenCatalogueGame(game.appid)}
               >
                 <div className="cat-card-media">
                   <CatalogueImage
                     title={game.title}
                     appid={game.appid}
+                    variant="poster"
                     sources={[game.headerImage, game.fallbackImage]}
                   />
                 </div>
-                <div className="cat-card-body">
-                  <span className="cat-card-title">{game.title}</span>
-                </div>
+                <span className="cat-card-title">{game.title}</span>
               </button>
             ))}
           </div>

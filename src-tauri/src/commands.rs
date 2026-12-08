@@ -1443,6 +1443,33 @@ pub fn set_setting(state: State<AppState>, key: String, value: String) -> Res<()
     Ok(())
 }
 
+/// Resolved portrait art for a batch of App IDs. Steam keeps 600x900 art behind
+/// hashed `store_item_assets` paths, so the store API is the only reliable
+/// source — guessing `/library_600x900.jpg` 404s for most modern releases.
+#[tauri::command]
+pub async fn catalogue_posters(appids: Vec<i64>) -> Res<HashMap<i64, String>> {
+    Ok(catalogue::fetch_posters(&appids).await)
+}
+
+/// Portrait art from SteamGridDB for games Steam has no 600x900 library art for.
+/// Returns `None` when no key is configured or nothing matched.
+#[tauri::command]
+pub async fn sgdb_portrait(
+    state: State<'_, AppState>,
+    appid: Option<i64>,
+    title: String,
+) -> Res<Option<String>> {
+    let key = {
+        let conn = lock(&state);
+        get_setting(&conn, "steamgriddb_key").unwrap_or_default()
+    };
+    let key = key.trim().to_string();
+    if key.is_empty() {
+        return Ok(None);
+    }
+    crate::sgdb::portrait(&key, appid, &title).await
+}
+
 #[tauri::command]
 pub fn window_minimize(app: AppHandle) {
     if let Some(win) = app.get_webview_window("main") {

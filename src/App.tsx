@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import type { Game, Profile, RunningGame } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import Sidebar from "./components/Sidebar";
-import Home from "./pages/Home";
-import Discover from "./pages/Discover";
-import CatalogueDetail from "./pages/CatalogueDetail";
-import Library from "./pages/Library";
-import GameDetail from "./pages/GameDetail";
-import ProfilePage from "./pages/Profile";
-import Settings from "./pages/Settings";
+// Pages are split into their own chunks: the launcher opens on Home and the
+// heavier screens (game details, friends, chat, settings) load on demand.
+const Home = lazy(() => import("./pages/Home"));
+const Discover = lazy(() => import("./pages/Discover"));
+const CatalogueDetail = lazy(() => import("./pages/CatalogueDetail"));
+const Library = lazy(() => import("./pages/Library"));
+const GameDetail = lazy(() => import("./pages/GameDetail"));
+const ProfilePage = lazy(() => import("./pages/Profile"));
+const Friends = lazy(() => import("./pages/Friends"));
+const Messages = lazy(() => import("./pages/Messages"));
+const Settings = lazy(() => import("./pages/Settings"));
+import AuthScreen from "./components/AuthScreen";
+import { useSocial } from "./SocialProvider";
+import { useActivitySync } from "./hooks/useActivitySync";
 
 export type Route =
   | { page: "home" }
@@ -19,9 +26,12 @@ export type Route =
   | { page: "library" }
   | { page: "game"; id: number }
   | { page: "profile" }
+  | { page: "friends" }
+  | { page: "messages" }
   | { page: "settings" };
 
 export default function App() {
+  const social = useSocial();
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeId, setActiveId] = useState(0);
   const [games, setGames] = useState<Game[]>([]);
@@ -77,6 +87,45 @@ export default function App() {
     void refresh();
   }, [refresh]);
 
+  // The Rust watcher notices games started outside Kestrel. Polling keeps the
+  // running badge and Stop button correct inside the launcher as well.
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const list = await api.runningGames();
+        if (cancelled) return;
+        setRunning((current) => {
+          const same =
+            current.length === list.length &&
+            current.every(
+              (item, index) =>
+                item.gameId === list[index].gameId &&
+                item.startedAt === list[index].startedAt
+            );
+          return same ? current : list;
+        });
+      } catch {
+        // A failed poll simply waits for the next tick.
+      }
+    };
+
+    const timer = window.setInterval(() => void poll(), 4000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  useActivitySync(games, running);
+
   const stopGame = useCallback(
     async (id: number) => {
       try {
@@ -127,7 +176,16 @@ export default function App() {
 
   const activeProfile = profiles.find((profile) => profile.id === activeId) ?? null;
 
-  if (!ready) {
+  // The shared display name follows the active Kestrel profile, so friends see
+  // "pelke" rather than whatever the signup form captured.
+  useEffect(() => {
+    const name = activeProfile?.name.trim();
+    if (!social.session || !social.profile || !name) return;
+    if (social.profile.display_name === name) return;
+    void social.updateDisplayName(name).catch(() => undefined);
+  }, [activeProfile?.name, social]);
+
+  if (!ready || social.status === "loading") {
     return (
       <div className="app-shell">
         <TitleBar
@@ -143,6 +201,10 @@ export default function App() {
         </div>
       </div>
     );
+  }
+
+  if (social.configured && !social.session && !social.skipped) {
+    return <AuthScreen />;
   }
 
   return (
@@ -165,12 +227,22 @@ export default function App() {
         />
 
         <main className="main">
+          <Suspense
+            fallback={
+              <div className="page">
+                <p className="subtle">Loading…</p>
+              </div>
+            }
+          >
           {route.page === "home" && (
             <Home
+              libraryGames={games}
               onOpenCatalogueGame={(appid) =>
                 navigate({ page: "catalogueGame", appid, from: "home" })
               }
+              onOpenLibraryGame={(id) => navigate({ page: "game", id })}
               onOpenDiscover={() => navigate({ page: "discover" })}
+              onChanged={refresh}
               notify={notify}
             />
           )}
@@ -230,7 +302,12 @@ export default function App() {
             />
           )}
 
+          {route.page === "friends" && <Friends notify={notify} />}
+
+          {route.page === "messages" && <Messages notify={notify} />}
+
           {route.page === "settings" && <Settings notify={notify} />}
+          </Suspense>
         </main>
       </div>
 

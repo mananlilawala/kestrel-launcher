@@ -80,10 +80,26 @@ pub fn start(app: AppHandle, db: Arc<Mutex<Connection>>) {
                     if crate::tracker::is_managed(game.id) {
                         // Launched from Kestrel: tracker.rs owns this session.
                         managed_sessions.insert(game.id);
-                    } else if track_external && fresh {
-                        record_external_start(&app, &db, game.id, started_at);
+                    } else if fresh {
+                        // Always publish the session so the launcher shows it as
+                        // running with a Stop button, even when the game was
+                        // started from the desktop. The tracking setting only
+                        // decides whether playtime is written to the database.
                         if let Some(pid) = process::find_pid(&game.exe_name) {
                             crate::tracker::register(game.id, pid, started_at);
+                        }
+                        if track_external {
+                            record_external_start(&app, &db, game.id, started_at);
+                        } else {
+                            let _ = app.emit(
+                                "session-started",
+                                serde_json::json!({
+                                    "gameId": game.id,
+                                    "startedAt": started_at,
+                                    "external": true,
+                                    "untracked": true
+                                }),
+                            );
                         }
                     }
                 } else if let Some(started_at) = active_external.remove(&game.id) {
@@ -173,19 +189,19 @@ fn play_unlock_sound() {
 #[cfg(not(windows))]
 fn play_unlock_sound() {}
 
-fn toast_queue() -> &'static std::sync::mpsc::Sender<(String, String)> {
+fn toast_queue() -> &'static std::sync::mpsc::Sender<(AppHandle, String, String)> {
     use std::sync::{mpsc, OnceLock};
 
-    static QUEUE: OnceLock<mpsc::Sender<(String, String)>> = OnceLock::new();
+    static QUEUE: OnceLock<mpsc::Sender<(AppHandle, String, String)>> = OnceLock::new();
     QUEUE.get_or_init(|| {
-        let (sender, receiver) = mpsc::channel::<(String, String)>();
+        let (sender, receiver) = mpsc::channel::<(AppHandle, String, String)>();
         std::thread::spawn(move || {
-            while let Ok((kicker, title)) = receiver.recv() {
+            while let Ok((app, game, title)) = receiver.recv() {
                 play_unlock_sound();
                 #[cfg(windows)]
-                show_native_win32_toast(&kicker, &title);
+                show_native_trophy_toast(&app, &game, &title);
                 #[cfg(not(windows))]
-                let _ = (&kicker, &title);
+                let _ = (&app, &game, &title);
             }
         });
         sender
@@ -195,38 +211,90 @@ fn toast_queue() -> &'static std::sync::mpsc::Sender<(String, String)> {
 /// Queues one popup per unlock. Several at once play back to back instead of
 /// stacking windows on top of each other or being dropped.
 pub fn show_achievement_toast(
-    _app: &AppHandle,
+    app: &AppHandle,
     game_title: &str,
     ach_title: &str,
     _icon_url: Option<&str>,
 ) {
-    let kicker = format!("ACHIEVEMENT UNLOCKED · {}", game_title.to_uppercase());
-    let _ = toast_queue().send((kicker, ach_title.to_string()));
+    let _ = toast_queue().send((app.clone(), game_title.to_string(), ach_title.to_string()));
 }
 
+/// Where the popup sits on screen, from Settings (`toast_position`).
+fn toast_placement(app: &AppHandle) -> String {
+    use tauri::Manager;
+
+    if let Some(state) = app.try_state::<crate::AppState>() {
+        if let Ok(conn) = state.db.lock() {
+            if let Ok(value) = conn.query_row(
+                "SELECT value FROM settings WHERE key = 'toast_position'",
+                [],
+                |row| row.get::<_, String>(0),
+            ) {
+                if !value.trim().is_empty() {
+                    return value;
+                }
+            }
+        }
+    }
+
+    "top-right".to_string()
+}
 
 #[cfg(windows)]
-fn show_native_win32_toast(kicker: &str, title: &str) {
+const TOAST_W: i32 = 372;
+#[cfg(windows)]
+const TOAST_H: i32 = 92;
+
+/// Top-left corner for one of the six anchor positions, keeping a margin from
+/// the screen edge so the card never touches the taskbar.
+#[cfg(windows)]
+fn toast_origin(placement: &str) -> (i32, i32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN,
+    };
+
+    let (screen_w, screen_h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    let margin = 24;
+    let left = margin;
+    let right = (screen_w - TOAST_W - margin).max(margin);
+    let center = ((screen_w - TOAST_W) / 2).max(margin);
+    let top = margin;
+    let bottom = (screen_h - TOAST_H - margin).max(margin);
+
+    match placement {
+        "top-left" => (left, top),
+        "top-center" => (center, top),
+        "bottom-left" => (left, bottom),
+        "bottom-center" => (center, bottom),
+        "bottom-right" => (right, bottom),
+        _ => (right, top),
+    }
+}
+
+/// PlayStation-style trophy card: dark rounded panel, gold trophy medallion,
+/// "TROPHY EARNED" kicker, achievement name and the game underneath.
+#[cfg(windows)]
+fn show_native_trophy_toast(app: &AppHandle, game_title: &str, ach_title: &str) {
     use std::cell::RefCell;
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
-        BeginPaint, CreateFontW, CreatePen, CreateSolidBrush, DeleteObject, DrawTextW, EndPaint,
-        FillRect, RoundRect, SelectObject, SetBkMode, SetTextColor, UpdateWindow, CLEARTYPE_QUALITY,
-        CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, DT_END_ELLIPSIS, DT_LEFT,
-        DT_SINGLELINE, DT_VCENTER, FW_BOLD, FW_SEMIBOLD, OUT_DEFAULT_PRECIS, PAINTSTRUCT,
-        PS_SOLID, TRANSPARENT,
+        BeginPaint, CreateFontW, CreatePen, CreateRoundRectRgn, CreateSolidBrush, DeleteObject,
+        DrawTextW, EndPaint, FillRect, RoundRect, SelectObject, SetBkMode, SetTextColor,
+        SetWindowRgn, UpdateWindow, CLEARTYPE_QUALITY, PAINTSTRUCT, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
+        DEFAULT_PITCH, DT_END_ELLIPSIS, DT_LEFT, DT_SINGLELINE, OUT_DEFAULT_PRECIS, PS_SOLID,
+        FW_BOLD, FW_NORMAL, TRANSPARENT,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer,
-        PostQuitMessage, RegisterClassW, SetTimer, ShowWindow, TranslateMessage,
-        CS_HREDRAW, CS_VREDRAW, MSG, SW_SHOWNOACTIVATE, WM_DESTROY, WM_PAINT, WM_TIMER,
-        WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+        PostQuitMessage, RegisterClassW, SetTimer, ShowWindow, TranslateMessage, CS_HREDRAW,
+        CS_VREDRAW, MSG, SW_SHOWNOACTIVATE, WM_DESTROY, WM_PAINT, WM_TIMER, WNDCLASSW,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
     };
 
     struct ToastText {
-        kicker: Vec<u16>,
+        game: Vec<u16>,
         title: Vec<u16>,
     }
 
@@ -234,8 +302,8 @@ fn show_native_win32_toast(kicker: &str, title: &str) {
         static TOAST_DATA: RefCell<Option<ToastText>> = const { RefCell::new(None) };
     }
 
-    fn to_wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
+    fn to_wide(value: &str) -> Vec<u16> {
+        value.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
     unsafe extern "system" fn wnd_proc(
@@ -248,45 +316,71 @@ fn show_native_win32_toast(kicker: &str, title: &str) {
             WM_PAINT => {
                 let mut ps: PAINTSTRUCT = std::mem::zeroed();
                 let hdc = BeginPaint(hwnd, &mut ps);
+                let font_face = to_wide("Segoe UI");
 
-                // Background #111116 (COLORREF is 0x00BBGGRR)
-                let bg_brush = CreateSolidBrush(0x00161111);
-                let rect = RECT {
+                // Card background #0f0f14 with a gold hairline on top.
+                let bg = CreateSolidBrush(0x00140F0F);
+                let full = RECT {
                     left: 0,
                     top: 0,
-                    right: 370,
-                    bottom: 84,
+                    right: TOAST_W,
+                    bottom: TOAST_H,
                 };
-                FillRect(hdc, &rect, bg_brush);
+                FillRect(hdc, &full, bg);
+                DeleteObject(bg as _);
 
-                // Subtle periwinkle border #9e9eff -> BGR 0x00ff9e9e
-                let border_pen = CreatePen(PS_SOLID, 1, 0x00FF9E9E);
-                let old_pen = SelectObject(hdc, border_pen as _);
-                let old_brush = SelectObject(hdc, bg_brush as _);
-                RoundRect(hdc, 0, 0, 370, 84, 14, 14);
+                let gold_stripe = CreateSolidBrush(0x0074C2E0);
+                let stripe = RECT {
+                    left: 0,
+                    top: 0,
+                    right: TOAST_W,
+                    bottom: 2,
+                };
+                FillRect(hdc, &stripe, gold_stripe);
+                DeleteObject(gold_stripe as _);
+
+                // Trophy medallion.
+                let medal_bg = CreateSolidBrush(0x0020161A);
+                let medal_pen = CreatePen(PS_SOLID, 1, 0x002E5A6B);
+                let old_pen = SelectObject(hdc, medal_pen as _);
+                let old_brush = SelectObject(hdc, medal_bg as _);
+                RoundRect(hdc, 16, 18, 72, 74, 18, 18);
                 SelectObject(hdc, old_pen);
                 SelectObject(hdc, old_brush);
-                DeleteObject(border_pen as _);
-                DeleteObject(bg_brush as _);
+                DeleteObject(medal_pen as _);
+                DeleteObject(medal_bg as _);
 
-                // Trophy badge box (#222234 -> BGR 0x00342222)
-                let badge_brush = CreateSolidBrush(0x00342222);
-                let badge_pen = CreatePen(PS_SOLID, 1, 0x00604040);
-                let op = SelectObject(hdc, badge_pen as _);
-                let ob = SelectObject(hdc, badge_brush as _);
-                RoundRect(hdc, 14, 17, 64, 67, 10, 10);
-                SelectObject(hdc, op);
-                SelectObject(hdc, ob);
-                DeleteObject(badge_pen as _);
-                DeleteObject(badge_brush as _);
+                // Gold trophy: cup, stem and base.
+                let gold = CreateSolidBrush(0x0074C2E0);
+                let gold_pen = CreatePen(PS_SOLID, 1, 0x0074C2E0);
+                let old_pen = SelectObject(hdc, gold_pen as _);
+                let old_brush = SelectObject(hdc, gold as _);
+                RoundRect(hdc, 32, 27, 56, 49, 12, 12);
+                SelectObject(hdc, old_pen);
+                SelectObject(hdc, old_brush);
+                DeleteObject(gold_pen as _);
+
+                let stem = RECT {
+                    left: 41,
+                    top: 48,
+                    right: 47,
+                    bottom: 56,
+                };
+                FillRect(hdc, &stem, gold);
+                let base = RECT {
+                    left: 36,
+                    top: 56,
+                    right: 52,
+                    bottom: 62,
+                };
+                FillRect(hdc, &base, gold);
+                DeleteObject(gold as _);
 
                 SetBkMode(hdc, TRANSPARENT as i32);
 
-                let font_face = to_wide("Segoe UI");
-
-                // Star/trophy glyph in badge
-                let star_font = CreateFontW(
-                    24,
+                // "TROPHY EARNED" kicker.
+                let kicker_font = CreateFontW(
+                    12,
                     0,
                     0,
                     0,
@@ -301,97 +395,98 @@ fn show_native_win32_toast(kicker: &str, title: &str) {
                     DEFAULT_PITCH as u32,
                     font_face.as_ptr(),
                 );
-                let old_f = SelectObject(hdc, star_font as _);
-                SetTextColor(hdc, 0x00FF9E9E);
-                let mut star = to_wide("★");
-                let mut badge_rc = RECT {
-                    left: 14,
-                    top: 17,
-                    right: 64,
-                    bottom: 67,
+                let previous = SelectObject(hdc, kicker_font as _);
+                SetTextColor(hdc, 0x0074C2E0);
+                let mut kicker = to_wide("TROPHY EARNED");
+                let mut kicker_rect = RECT {
+                    left: 86,
+                    top: 18,
+                    right: TOAST_W - 18,
+                    bottom: 34,
                 };
                 DrawTextW(
                     hdc,
-                    star.as_mut_ptr(),
-                    1,
-                    &mut badge_rc,
-                    DT_SINGLELINE | DT_VCENTER | 0x0000_0001, // DT_CENTER
+                    kicker.as_mut_ptr(),
+                    (kicker.len().saturating_sub(1)) as i32,
+                    &mut kicker_rect,
+                    DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS,
                 );
-                SelectObject(hdc, old_f);
-                DeleteObject(star_font as _);
+                SelectObject(hdc, previous);
+                DeleteObject(kicker_font as _);
 
                 TOAST_DATA.with(|cell| {
-                    if let Some(data) = cell.borrow().as_ref() {
-                        // Kicker text
-                        let kicker_font = CreateFontW(
-                            13,
-                            0,
-                            0,
-                            0,
-                            FW_BOLD as i32,
-                            0,
-                            0,
-                            0,
-                            DEFAULT_CHARSET as u32,
-                            OUT_DEFAULT_PRECIS as u32,
-                            CLIP_DEFAULT_PRECIS as u32,
-                            CLEARTYPE_QUALITY as u32,
-                            DEFAULT_PITCH as u32,
-                            font_face.as_ptr(),
-                        );
-                        let of1 = SelectObject(hdc, kicker_font as _);
-                        SetTextColor(hdc, 0x00FF9E9E);
-                        let mut k_rc = RECT {
-                            left: 78,
-                            top: 18,
-                            right: 354,
-                            bottom: 38,
-                        };
-                        DrawTextW(
-                            hdc,
-                            data.kicker.as_ptr(),
-                            (data.kicker.len().saturating_sub(1)) as i32,
-                            &mut k_rc,
-                            DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS,
-                        );
-                        SelectObject(hdc, of1);
-                        DeleteObject(kicker_font as _);
+                    let borrowed = cell.borrow();
+                    let Some(data) = borrowed.as_ref() else {
+                        return;
+                    };
 
-                        // Title text (#ececee -> BGR 0x00eeecec)
-                        let title_font = CreateFontW(
-                            19,
-                            0,
-                            0,
-                            0,
-                            FW_SEMIBOLD as i32,
-                            0,
-                            0,
-                            0,
-                            DEFAULT_CHARSET as u32,
-                            OUT_DEFAULT_PRECIS as u32,
-                            CLIP_DEFAULT_PRECIS as u32,
-                            CLEARTYPE_QUALITY as u32,
-                            DEFAULT_PITCH as u32,
-                            font_face.as_ptr(),
-                        );
-                        let of2 = SelectObject(hdc, title_font as _);
-                        SetTextColor(hdc, 0x00EEECEC);
-                        let mut t_rc = RECT {
-                            left: 78,
-                            top: 39,
-                            right: 354,
-                            bottom: 66,
-                        };
-                        DrawTextW(
-                            hdc,
-                            data.title.as_ptr(),
-                            (data.title.len().saturating_sub(1)) as i32,
-                            &mut t_rc,
-                            DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS,
-                        );
-                        SelectObject(hdc, of2);
-                        DeleteObject(title_font as _);
-                    }
+                    let title_font = CreateFontW(
+                        20,
+                        0,
+                        0,
+                        0,
+                        FW_BOLD as i32,
+                        0,
+                        0,
+                        0,
+                        DEFAULT_CHARSET as u32,
+                        OUT_DEFAULT_PRECIS as u32,
+                        CLIP_DEFAULT_PRECIS as u32,
+                        CLEARTYPE_QUALITY as u32,
+                        DEFAULT_PITCH as u32,
+                        font_face.as_ptr(),
+                    );
+                    let previous = SelectObject(hdc, title_font as _);
+                    SetTextColor(hdc, 0x00F7F3F3);
+                    let mut title_rect = RECT {
+                        left: 86,
+                        top: 36,
+                        right: TOAST_W - 18,
+                        bottom: 62,
+                    };
+                    DrawTextW(
+                        hdc,
+                        data.title.as_ptr(),
+                        (data.title.len().saturating_sub(1)) as i32,
+                        &mut title_rect,
+                        DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS,
+                    );
+                    SelectObject(hdc, previous);
+                    DeleteObject(title_font as _);
+
+                    let game_font = CreateFontW(
+                        13,
+                        0,
+                        0,
+                        0,
+                        FW_NORMAL as i32,
+                        0,
+                        0,
+                        0,
+                        DEFAULT_CHARSET as u32,
+                        OUT_DEFAULT_PRECIS as u32,
+                        CLIP_DEFAULT_PRECIS as u32,
+                        CLEARTYPE_QUALITY as u32,
+                        DEFAULT_PITCH as u32,
+                        font_face.as_ptr(),
+                    );
+                    let previous = SelectObject(hdc, game_font as _);
+                    SetTextColor(hdc, 0x00998B8B);
+                    let mut game_rect = RECT {
+                        left: 86,
+                        top: 62,
+                        right: TOAST_W - 18,
+                        bottom: 80,
+                    };
+                    DrawTextW(
+                        hdc,
+                        data.game.as_ptr(),
+                        (data.game.len().saturating_sub(1)) as i32,
+                        &mut game_rect,
+                        DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS,
+                    );
+                    SelectObject(hdc, previous);
+                    DeleteObject(game_font as _);
                 });
 
                 EndPaint(hwnd, &ps);
@@ -412,10 +507,12 @@ fn show_native_win32_toast(kicker: &str, title: &str) {
 
     TOAST_DATA.with(|cell| {
         *cell.borrow_mut() = Some(ToastText {
-            kicker: to_wide(kicker),
-            title: to_wide(title),
+            game: to_wide(game_title),
+            title: to_wide(ach_title),
         });
     });
+
+    let (x, y) = toast_origin(&toast_placement(app));
 
     unsafe {
         let hinstance = GetModuleHandleW(null());
@@ -438,12 +535,12 @@ fn show_native_win32_toast(kicker: &str, title: &str) {
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             class_name.as_ptr(),
-            to_wide("Achievement Unlocked").as_ptr(),
+            to_wide("Trophy earned").as_ptr(),
             WS_POPUP,
-            24,
-            24,
-            370,
-            84,
+            x,
+            y,
+            TOAST_W,
+            TOAST_H,
             null_mut(),
             null_mut(),
             hinstance,
@@ -454,9 +551,15 @@ fn show_native_win32_toast(kicker: &str, title: &str) {
             return;
         }
 
+        // Rounded corners instead of a square popup.
+        let region = CreateRoundRectRgn(0, 0, TOAST_W + 1, TOAST_H + 1, 18, 18);
+        if !region.is_null() {
+            SetWindowRgn(hwnd, region, 1);
+        }
+
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         UpdateWindow(hwnd);
-        SetTimer(hwnd, 1, 4500, None);
+        SetTimer(hwnd, 1, 5200, None);
 
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
