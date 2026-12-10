@@ -157,6 +157,50 @@ export async function loadFriends(me: string): Promise<FriendSummary[]> {
   return (profiles ?? []) as FriendSummary[];
 }
 
+export interface FriendProfileData {
+  friend: FriendSummary | null;
+  sessions: KestrelSessionRow[];
+  unlocks: KestrelUnlockRow[];
+}
+
+/** Everything a signed-in user may see about one friend: profile, play sessions, unlocks. */
+export async function loadFriendProfile(
+  id: string
+): Promise<FriendProfileData> {
+  if (!supabase) return { friend: null, sessions: [], unlocks: [] };
+
+  const [{ data: friend, error: friendError }, { data: sessions }, { data: unlocks }] =
+    await Promise.all([
+      supabase
+        .from("kestrel_profiles")
+        .select(
+          "id, display_name, accent, share_activity, profile_logo, profile_banner, profile_banner_type, updated_at"
+        )
+        .eq("id", id)
+        .maybeSingle<FriendSummary>(),
+      supabase
+        .from("kestrel_sessions")
+        .select("id, user_id, session_key, game_title, appid, started_at, last_seen, ended_at")
+        .eq("user_id", id)
+        .order("last_seen", { ascending: false })
+        .limit(80),
+      supabase
+        .from("kestrel_unlocks")
+        .select("id, user_id, game_title, appid, api_name, title, icon_url, unlocked_at")
+        .eq("user_id", id)
+        .order("unlocked_at", { ascending: false })
+        .limit(60),
+    ]);
+
+  if (friendError) throw new Error(friendError.message);
+
+  return {
+    friend: (friend ?? null) as FriendSummary | null,
+    sessions: (sessions ?? []) as KestrelSessionRow[],
+    unlocks: (unlocks ?? []) as KestrelUnlockRow[],
+  };
+}
+
 export interface KestrelMessageRow {
   id: number;
   sender_id: string;

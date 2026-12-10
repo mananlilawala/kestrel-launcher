@@ -4,17 +4,21 @@ import { api } from "./api";
 import type { Game, Profile, RunningGame } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import Sidebar from "./components/Sidebar";
+import { Snowfall } from "./components/Snowfall";
 // Pages are split into their own chunks: the launcher opens on Home and the
 // heavier screens (game details, friends, chat, settings) load on demand.
 const Home = lazy(() => import("./pages/Home"));
 const Discover = lazy(() => import("./pages/Discover"));
 const CatalogueDetail = lazy(() => import("./pages/CatalogueDetail"));
 const Library = lazy(() => import("./pages/Library"));
+const Downloads = lazy(() => import("./pages/Downloads"));
 const GameDetail = lazy(() => import("./pages/GameDetail"));
 const ProfilePage = lazy(() => import("./pages/Profile"));
 const Friends = lazy(() => import("./pages/Friends"));
 const Messages = lazy(() => import("./pages/Messages"));
 const Settings = lazy(() => import("./pages/Settings"));
+const FriendProfilePage = lazy(() => import("./pages/FriendProfile"));
+import BigPicture from "./components/BigPicture";
 import AuthScreen from "./components/AuthScreen";
 import { useSocial } from "./SocialProvider";
 import { useActivitySync } from "./hooks/useActivitySync";
@@ -24,9 +28,11 @@ export type Route =
   | { page: "discover"; query?: string }
   | { page: "catalogueGame"; appid: number; from: "home" | "discover" }
   | { page: "library" }
+  | { page: "downloads" }
   | { page: "game"; id: number }
   | { page: "profile" }
   | { page: "friends" }
+  | { page: "friend"; userId: string }
   | { page: "messages" }
   | { page: "settings" };
 
@@ -40,6 +46,37 @@ export default function App() {
   const [historyIndex, setHistoryIndex] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [bigPicture, setBigPicture] = useState(false);
+  const [points, setPoints] = useState(0);
+  const [theme, setTheme] = useState<"orchid" | "christmas">(() => {
+    try {
+      return localStorage.getItem("kestrel_theme") === "orchid" ? "orchid" : "christmas";
+    } catch {
+      return "christmas";
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("kestrel_theme", theme);
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "christmas" ? "orchid" : "christmas";
+      void api.setSetting("theme", next).catch(() => undefined);
+      return next;
+    });
+  }, []);
+
+  const changeTheme = useCallback((next: "orchid" | "christmas") => {
+    setTheme(next);
+    void api.setSetting("theme", next).catch(() => undefined);
+  }, []);
 
   const route = history[historyIndex] ?? { page: "home" };
 
@@ -66,16 +103,18 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [profileList, id, gameList, runningList] = await Promise.all([
+      const [profileList, id, gameList, runningList, pointTotal] = await Promise.all([
         api.listProfiles(),
         api.activeProfileId(),
         api.listGames(),
         api.runningGames(),
+        api.achievementPoints().catch(() => null),
       ]);
       setProfiles(profileList);
       setActiveId(id);
       setGames(gameList);
       setRunning(runningList);
+      if (pointTotal) setPoints(pointTotal.total);
     } catch (error) {
       notify(String(error));
     } finally {
@@ -125,6 +164,18 @@ export default function App() {
   }, []);
 
   useActivitySync(games, running);
+
+  // F11 is the usual console-mode key on a keyboard; Esc leaves the overlay.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "F11") {
+        event.preventDefault();
+        setBigPicture((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const stopGame = useCallback(
     async (id: number) => {
@@ -209,12 +260,15 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {theme === "christmas" && <Snowfall />}
       <TitleBar
         canGoBack={historyIndex > 0}
         canGoForward={historyIndex < history.length - 1}
         onBack={goBack}
         onForward={goForward}
         onSearch={(q) => navigate({ page: "discover", query: q })}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
 
       <div className="app">
@@ -224,6 +278,8 @@ export default function App() {
           games={games}
           route={route}
           onNavigate={navigate}
+          onBigPicture={() => setBigPicture(true)}
+          points={points}
         />
 
         <main className="main">
@@ -302,14 +358,46 @@ export default function App() {
             />
           )}
 
-          {route.page === "friends" && <Friends notify={notify} />}
+          {route.page === "downloads" && <Downloads notify={notify} />}
+
+          {route.page === "friends" && (
+            <Friends
+              notify={notify}
+              onOpenFriend={(userId) => navigate({ page: "friend", userId })}
+            />
+          )}
+
+          {route.page === "friend" && (
+            <FriendProfilePage
+              userId={route.userId}
+              onBack={() => navigate({ page: "friends" })}
+              notify={notify}
+            />
+          )}
 
           {route.page === "messages" && <Messages notify={notify} />}
 
-          {route.page === "settings" && <Settings notify={notify} />}
+          {route.page === "settings" && (
+            <Settings notify={notify} theme={theme} onChangeTheme={changeTheme} />
+          )}
           </Suspense>
         </main>
       </div>
+
+      {bigPicture && (
+        <BigPicture
+          games={games}
+          running={running}
+          profileName={activeProfile?.name ?? "Player"}
+          points={points}
+          onLaunch={(id) => void api.launchGame(id).catch((error) => notify(String(error)))}
+          onOpenGame={(id) => {
+            setBigPicture(false);
+            navigate({ page: "game", id });
+          }}
+          onExit={() => setBigPicture(false)}
+        />
+      )}
 
       {toast && <div className="toast">{toast}</div>}
     </div>

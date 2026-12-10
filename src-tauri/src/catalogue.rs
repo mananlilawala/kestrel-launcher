@@ -53,6 +53,13 @@ pub struct CatalogueTrailer {
     pub video_url: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PcRequirements {
+    pub minimum: String,
+    pub recommended: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogueGameDetails {
@@ -69,6 +76,61 @@ pub struct CatalogueGameDetails {
     pub release_date: String,
     pub screenshots: Vec<String>,
     pub trailers: Vec<CatalogueTrailer>,
+    pub pc_requirements: PcRequirements,
+    pub controller_support: Option<String>,
+}
+
+/// Steam sends the system requirements as HTML lists. Show them as clean text.
+fn html_to_text(raw: &str) -> String {
+    let mut text = String::with_capacity(raw.len());
+    let mut tag = String::new();
+    let mut in_tag = false;
+
+    for ch in raw.chars() {
+        if in_tag {
+            if ch == '>' {
+                in_tag = false;
+                let name = tag
+                    .trim()
+                    .trim_start_matches('/')
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .to_lowercase();
+                if matches!(name.as_str(), "br" | "li" | "p" | "div" | "tr") {
+                    text.push('\n');
+                }
+                tag.clear();
+            } else {
+                tag.push(ch);
+            }
+        } else if ch == '<' {
+            in_tag = true;
+        } else {
+            text.push(ch);
+        }
+    }
+
+    let decoded = text
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">");
+
+    let mut out = String::new();
+    for line in decoded.lines() {
+        let clean = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if clean.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&clean);
+    }
+    out
 }
 
 fn steam_header(appid: i64) -> String {
@@ -517,6 +579,25 @@ pub async fn fetch_game_details(appid: i64) -> Result<CatalogueGameDetails, Stri
         })
         .unwrap_or_default();
 
+    let pc_requirements = PcRequirements {
+        minimum: data
+            .pointer("/pc_requirements/minimum")
+            .and_then(|v| v.as_str())
+            .map(html_to_text)
+            .unwrap_or_default(),
+        recommended: data
+            .pointer("/pc_requirements/recommended")
+            .and_then(|v| v.as_str())
+            .map(html_to_text)
+            .unwrap_or_default(),
+    };
+
+    let controller_support = data
+        .get("controller_support")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
     let trailers = data
         .get("movies")
         .and_then(|v| v.as_array())
@@ -558,5 +639,7 @@ pub async fn fetch_game_details(appid: i64) -> Result<CatalogueGameDetails, Stri
         release_date,
         screenshots,
         trailers,
+        pc_requirements,
+        controller_support,
     })
 }

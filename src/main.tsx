@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { SocialProvider } from "./SocialProvider";
 import "./styles.css";
+import "./theme.css";
 
 function AchievementToastView() {
   const params = new URLSearchParams(window.location.search);

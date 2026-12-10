@@ -80,6 +80,42 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS download_sources (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            name           TEXT    NOT NULL,
+            url            TEXT    NOT NULL UNIQUE,
+            download_count INTEGER NOT NULL DEFAULT 0,
+            synced_at      INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS download_source_items (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id   INTEGER NOT NULL REFERENCES download_sources(id) ON DELETE CASCADE,
+            title       TEXT    NOT NULL,
+            norm_title  TEXT    NOT NULL,
+            uris_json   TEXT    NOT NULL,
+            file_size   TEXT,
+            upload_date TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_dsi_norm ON download_source_items(norm_title);
+        CREATE INDEX IF NOT EXISTS idx_dsi_source ON download_source_items(source_id);
+
+        CREATE TABLE IF NOT EXISTS downloads (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            appid            INTEGER,
+            title            TEXT    NOT NULL,
+            cover_url        TEXT,
+            source_name      TEXT    NOT NULL,
+            url              TEXT    NOT NULL,
+            save_dir         TEXT    NOT NULL,
+            file_path        TEXT    NOT NULL,
+            status           TEXT    NOT NULL DEFAULT 'active',
+            downloaded_bytes INTEGER NOT NULL DEFAULT 0,
+            total_bytes      INTEGER NOT NULL DEFAULT 0,
+            error_msg        TEXT,
+            created_at       INTEGER NOT NULL
+        );
         "#,
     )?;
 
@@ -87,6 +123,10 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     ensure_column(conn, "profiles", "avatar", "TEXT")?;
     ensure_column(conn, "games", "favorite", "INTEGER NOT NULL DEFAULT 0")?;
     ensure_column(conn, "profiles", "bio", "TEXT NOT NULL DEFAULT ''")?;
+    // Real file link found by the host resolver, kept next to the source page link.
+    ensure_column(conn, "downloads", "direct_url", "TEXT")?;
+    // 1 when the file came down through the browser window, not our own transfer.
+    ensure_column(conn, "downloads", "via_browser", "INTEGER NOT NULL DEFAULT 0")?;
 
     Ok(())
 }

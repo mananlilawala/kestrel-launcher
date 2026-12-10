@@ -8,6 +8,7 @@ import type {
 } from "../types";
 import { AchievementIcon } from "../components/AchievementIcon";
 import { CatalogueImage } from "../components/CatalogueImage";
+import { DownloadOptionsModal } from "../components/DownloadOptionsModal";
 
 interface CatalogueDetailProps {
   appid: number;
@@ -44,6 +45,7 @@ export default function CatalogueDetail({
   const [loadingAch, setLoadingAch] = useState(true);
   const [mediaIndex, setMediaIndex] = useState(0);
   const [showAllAch, setShowAllAch] = useState(false);
+  const [showDownloads, setShowDownloads] = useState(false);
 
   const existingGame = libraryGames.find((g) => g.appid === appid) ?? null;
 
@@ -226,6 +228,13 @@ export default function CatalogueDetail({
                 <button
                   type="button"
                   className="btn ghost"
+                  onClick={() => setShowDownloads(true)}
+                >
+                  Download options
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
                   onClick={linkAndAdd}
                 >
                   Link .exe
@@ -235,6 +244,15 @@ export default function CatalogueDetail({
           </div>
         </div>
       </section>
+
+      <DownloadOptionsModal
+        visible={showDownloads}
+        appid={details.appid}
+        title={details.title}
+        coverUrl={details.headerImage}
+        onClose={() => setShowDownloads(false)}
+        notify={notify}
+      />
 
       <div className="detail-grid">
         <div className="detail-main">

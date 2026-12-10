@@ -14,6 +14,7 @@ import { CatalogueImage } from "../components/CatalogueImage";
 
 interface FriendsProps {
   notify: (message: string) => void;
+  onOpenFriend?: (userId: string) => void;
 }
 
 type StatusFilter = "all" | "ingame" | "offline";
@@ -40,7 +41,7 @@ interface EnrichedFriend {
   lastActiveIso: string | null;
 }
 
-export default function Friends({ notify }: FriendsProps) {
+export default function Friends({ notify, onOpenFriend }: FriendsProps) {
   const { session, profile, setSharing } = useSocial();
   const [feed, setFeed] = useState<FriendFeed>({
     friends: [],
@@ -260,7 +261,7 @@ export default function Friends({ notify }: FriendsProps) {
           <p className="subtle">
             {totalInGame > 0
               ? `${totalInGame} in-game · ${feed.friends.length} friend${feed.friends.length === 1 ? "" : "s"}`
-              : `${feed.friends.length} friend${feed.friends.length === 1 ? "" : "s"} · Live status updates every 20s`}
+              : `${feed.friends.length} friend${feed.friends.length === 1 ? "" : "s"} · Live status updates every 45s`}
           </p>
         </div>
 
@@ -494,6 +495,15 @@ export default function Friends({ notify }: FriendsProps) {
                         : "Offline"}
                   </span>
                 </div>
+                {onOpenFriend && (
+                  <button
+                    type="button"
+                    className="btn primary small"
+                    onClick={() => onOpenFriend(selectedEntry.friend.id)}
+                  >
+                    Full profile
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn ghost small"

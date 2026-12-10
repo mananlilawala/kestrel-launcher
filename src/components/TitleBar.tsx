@@ -7,6 +7,8 @@ interface TitleBarProps {
   onBack: () => void;
   onForward: () => void;
   onSearch: (query: string) => void;
+  theme?: "orchid" | "christmas";
+  onToggleTheme?: () => void;
 }
 
 export function TitleBar({
@@ -15,6 +17,8 @@ export function TitleBar({
   onBack,
   onForward,
   onSearch,
+  theme = "orchid",
+  onToggleTheme,
 }: TitleBarProps) {
   const [searchValue, setSearchValue] = useState("");
 
@@ -77,6 +81,19 @@ export function TitleBar({
 
       <div className="titlebar-right">
         <div className="titlebar-drag" data-tauri-drag-region />
+        {onToggleTheme && (
+          <button
+            type="button"
+            className={`titlebar-theme-btn ${theme === "christmas" ? "is-christmas" : ""}`}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={onToggleTheme}
+            title={theme === "christmas" ? "Switch to Obsidian Orchid theme" : "Switch to Christmas theme"}
+            aria-label="Toggle theme"
+          >
+            <span className="theme-dot" aria-hidden="true" />
+            <span>{theme === "christmas" ? "Christmas" : "Orchid"}</span>
+          </button>
+        )}
         <div className="titlebar-controls" onMouseDown={(e) => e.stopPropagation()}>
           <button
             type="button"

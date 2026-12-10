@@ -6,7 +6,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::models::*;
-use crate::{achievements, catalogue, scanner, tracker, AppState};
+use crate::{achievements, catalogue, downloads, scanner, tracker, AppState};
 
 type Res<T> = Result<T, String>;
 
@@ -1048,6 +1048,86 @@ pub fn profile_stats(state: State<AppState>) -> Res<Stats> {
     })
 }
 
+// ------------------------------------------------------------ rarity points
+
+/// Rarity buckets, rarest first. Points follow how few players own an unlock.
+const RARITY: [(&str, &str, f64, i64); 6] = [
+    ("mythic", "Mythic", 1.0, 100),
+    ("legendary", "Legendary", 5.0, 75),
+    ("epic", "Epic", 15.0, 50),
+    ("rare", "Rare", 30.0, 30),
+    ("uncommon", "Uncommon", 50.0, 15),
+    ("common", "Common", 100.0, 5),
+];
+
+fn tier_index(percent: Option<f64>) -> Option<usize> {
+    let pct = percent?;
+    if !pct.is_finite() || pct <= 0.0 {
+        return None;
+    }
+    for (index, (_, _, limit, _)) in RARITY.iter().enumerate() {
+        if pct <= *limit {
+            return Some(index);
+        }
+    }
+    Some(RARITY.len() - 1)
+}
+
+/// Total Kestrel points for the active profile: one bucket per rarity, plus the
+/// unlocks Steam never gave a percentage for (they still score as common).
+#[tauri::command]
+pub fn achievement_points(state: State<AppState>) -> Res<AchievementPoints> {
+    let conn = lock(&state);
+    let profile = active_profile(&conn);
+    let mut stmt = conn
+        .prepare(
+            "SELECT a.global_percent FROM achievements a
+             JOIN games g ON g.id = a.game_id
+             WHERE g.profile_id = ?1 AND a.unlocked = 1",
+        )
+        .map_err(err)?;
+    let percents = stmt
+        .query_map([profile], |row| row.get::<_, Option<f64>>(0))
+        .map_err(err)?;
+
+    let mut counts = [0i64; RARITY.len()];
+    let mut unknown = 0i64;
+    let mut unlocked = 0i64;
+    for row in percents {
+        let percent = row.map_err(err)?;
+        unlocked += 1;
+        match tier_index(percent) {
+            Some(index) => counts[index] += 1,
+            None => unknown += 1,
+        }
+    }
+
+    let common_points = RARITY[RARITY.len() - 1].3;
+    let mut total = unknown * common_points;
+    let mut tiers = Vec::new();
+    for (index, (key, label, _, points_each)) in RARITY.iter().enumerate() {
+        let count = counts[index];
+        let points = count * points_each;
+        total += points;
+        if count > 0 {
+            tiers.push(PointsTier {
+                key: (*key).to_string(),
+                label: (*label).to_string(),
+                points_each: *points_each,
+                count,
+                points,
+            });
+        }
+    }
+
+    Ok(AchievementPoints {
+        total,
+        unlocked,
+        unknown,
+        tiers,
+    })
+}
+
 #[tauri::command]
 pub fn recent_sessions(state: State<AppState>, limit: i64) -> Res<Vec<Session>> {
     let conn = lock(&state);
@@ -1534,6 +1614,32 @@ pub async fn get_catalogue_game_details(appid: i64) -> Res<catalogue::CatalogueG
 }
 
 #[tauri::command]
+pub async fn how_long_to_beat(title: String) -> Res<Option<crate::hltb::HltbTimes>> {
+    Ok(crate::hltb::fetch_times(&title).await.ok())
+}
+
+#[tauri::command]
+pub async fn detect_hardware() -> Res<crate::hardware::HardwareInfo> {
+    tauri::async_runtime::spawn_blocking(crate::hardware::detect)
+        .await
+        .map_err(|e| format!("Device check failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn estimate_fps(appid: i64) -> Res<crate::hardware::FpsEstimate> {
+    let details = catalogue::fetch_game_details(appid).await.ok();
+    let recommended = details
+        .as_ref()
+        .map(|d| d.pc_requirements.recommended.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let year = details
+        .as_ref()
+        .and_then(|d| crate::hardware::parse_year(&d.release_date));
+    let estimate = crate::hardware::estimate(recommended.as_deref(), year)?;
+    Ok(estimate)
+}
+
+#[tauri::command]
 pub async fn preview_steam_achievements(appid: i64) -> Res<Vec<achievements::HydraAchievementDef>> {
     achievements::fetch_and_merge(appid, None, None, false).await
 }
@@ -1605,4 +1711,195 @@ pub fn link_game_exe(state: State<AppState>, id: i64, exe_path: String) -> Res<G
     )
     .map_err(err)?;
     fetch_game(&conn, id)
+}
+
+#[tauri::command]
+pub fn unlink_game_exe(state: State<AppState>, id: i64) -> Res<Game> {
+    let conn = lock(&state);
+    let appid: i64 = conn
+        .query_row("SELECT appid FROM games WHERE id = ?1", [id], |r| r.get(0))
+        .map_err(err)?;
+    conn.execute(
+        "UPDATE games SET exe_path = ?1, install_dir = '' WHERE id = ?2",
+        params![format!("catalogue://{appid}"), id],
+    )
+    .map_err(err)?;
+    fetch_game(&conn, id)
+}
+
+// ------------------------------------------------------ download sources
+
+#[tauri::command]
+pub fn list_download_sources(state: State<AppState>) -> Res<Vec<DownloadSource>> {
+    let conn = lock(&state);
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, name, url, download_count, synced_at
+             FROM download_sources ORDER BY synced_at DESC, id DESC",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(DownloadSource {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                url: row.get(2)?,
+                download_count: row.get(3)?,
+                synced_at: row.get(4)?,
+            })
+        })
+        .map_err(err)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
+}
+
+#[tauri::command]
+pub async fn add_download_source(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+) -> Res<DownloadSource> {
+    match downloads::fetch_and_store_source(&state.db, &url).await {
+        Ok(src) => Ok(src),
+        Err(e) if e == "CLOUDFLARE_CHALLENGE" => {
+            downloads::open_source_verification_window(&app, &state.db, &url)?;
+            Err("VERIFICATION_OPENED".into())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+#[tauri::command]
+pub fn import_download_source_file(
+    state: State<AppState>,
+    path: String,
+) -> Res<DownloadSource> {
+    downloads::import_source_file(&state.db, &path)
+}
+
+#[tauri::command]
+pub async fn sync_download_sources(state: State<'_, AppState>) -> Res<SyncSourcesOutcome> {
+    let urls: Vec<String> = {
+        let conn = lock(&state);
+        let mut stmt = conn
+            .prepare("SELECT url FROM download_sources WHERE url NOT LIKE 'file://%'")
+            .map_err(err)?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(err)?;
+        rows.filter_map(|r| r.ok()).collect()
+    };
+
+    let mut failed = Vec::new();
+    for u in urls {
+        if let Err(e) = downloads::fetch_and_store_source(&state.db, &u).await {
+            failed.push(format!("{u}: {e}"));
+        }
+    }
+    let sources = list_download_sources(state)?;
+    Ok(SyncSourcesOutcome { sources, failed })
+}
+
+#[tauri::command]
+pub fn remove_download_source(state: State<AppState>, id: i64) -> Res<()> {
+    let conn = lock(&state);
+    conn.execute("DELETE FROM download_sources WHERE id = ?1", [id])
+        .map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn match_download_options(
+    state: State<AppState>,
+    title: String,
+) -> Res<Vec<DownloadOption>> {
+    let conn = lock(&state);
+    downloads::match_download_options(&conn, &title)
+}
+
+// ------------------------------------------------------------ downloads
+
+#[tauri::command]
+pub fn default_download_dir(state: State<AppState>) -> Res<String> {
+    let conn = lock(&state);
+    Ok(get_setting(&conn, "download_dir")
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| downloads::default_download_dir().to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub fn list_downloads(state: State<AppState>) -> Res<Vec<DownloadItem>> {
+    let conn = lock(&state);
+    downloads::list_downloads(&conn)
+}
+
+#[tauri::command]
+pub async fn start_download(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    appid: Option<i64>,
+    title: String,
+    cover_url: Option<String>,
+    source_name: String,
+    url: String,
+    save_dir: Option<String>,
+    save_name: Option<String>,
+) -> Res<i64> {
+    let dir = save_dir
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let conn = lock(&state);
+            get_setting(&conn, "download_dir")
+                .filter(|s| !s.trim().is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(downloads::default_download_dir)
+        });
+
+    downloads::start_download(
+        app,
+        state.db.clone(),
+        appid,
+        title,
+        cover_url,
+        source_name,
+        url,
+        dir,
+        save_name,
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn pause_download(app: AppHandle, state: State<AppState>, id: i64) -> Res<()> {
+    downloads::pause_download(&app, &state.db, id)
+}
+
+#[tauri::command]
+pub async fn resume_download(app: AppHandle, state: State<'_, AppState>, id: i64) -> Res<()> {
+    downloads::resume_download(app, state.db.clone(), id)
+}
+
+#[tauri::command]
+pub fn cancel_download(app: AppHandle, state: State<AppState>, id: i64) -> Res<()> {
+    downloads::cancel_and_remove_download(&app, &state.db, id)
+}
+
+#[tauri::command]
+pub fn open_download_folder(path: String) -> Res<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer")
+            .arg(path)
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .map_err(err)?;
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("Not supported on this OS".into())
+    }
 }

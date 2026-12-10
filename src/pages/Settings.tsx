@@ -1,24 +1,37 @@
 import { useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { useSocial } from "../SocialProvider";
+import type { DownloadSource } from "../types";
 
 interface SettingsProps {
   notify: (message: string) => void;
+  theme?: "orchid" | "christmas";
+  onChangeTheme?: (theme: "orchid" | "christmas") => void;
 }
 
-export default function Settings({ notify }: SettingsProps) {
+export default function Settings({ notify, theme = "christmas", onChangeTheme }: SettingsProps) {
   const social = useSocial();
   const [enableSteamCache, setEnableSteamCache] = useState(true);
   const [trackExternal, setTrackExternal] = useState(true);
   const [autostart, setAutostart] = useState(false);
   const [sgdbKey, setSgdbKey] = useState("");
   const [toastPosition, setToastPosition] = useState("top-right");
+  const [sources, setSources] = useState<DownloadSource[]>([]);
+  const [sourceUrlInput, setSourceUrlInput] = useState("");
+  const [addingSource, setAddingSource] = useState(false);
+  const [syncingSources, setSyncingSources] = useState(false);
+  const [downloadDir, setDownloadDir] = useState("");
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const settings = await api.settings();
+      const [settings, sourceList, dlDir] = await Promise.all([
+        api.settings(),
+        api.listDownloadSources(),
+        api.defaultDownloadDir(),
+      ]);
       const raw = settings.enable_steam_achievements;
       setEnableSteamCache(raw !== "false" && raw !== "0");
       const rawTrack = settings.track_external_playtime;
@@ -26,6 +39,8 @@ export default function Settings({ notify }: SettingsProps) {
       setAutostart(await api.autostartEnabled());
       setSgdbKey(settings.steamgriddb_key ?? "");
       setToastPosition(settings.toast_position ?? "top-right");
+      setSources(sourceList);
+      setDownloadDir(dlDir);
     } catch (error) {
       notify(String(error));
     } finally {
@@ -35,7 +50,16 @@ export default function Settings({ notify }: SettingsProps) {
 
   useEffect(() => {
     void load();
-  }, [load]);
+    const unlisten = listen("sources-updated", () => {
+      void api.listDownloadSources().then((list) => {
+        setSources(list);
+        notify("Download source verified and imported!");
+      }).catch(() => undefined);
+    });
+    return () => {
+      unlisten.then((fn) => fn()).catch(() => undefined);
+    };
+  }, [load, notify]);
 
   async function toggleAutostart(next: boolean) {
     setAutostart(next);
@@ -72,6 +96,87 @@ export default function Settings({ notify }: SettingsProps) {
           ? "Playtime is now tracked for games started outside Kestrel"
           : "Playtime tracking is limited to launches from Kestrel"
       );
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
+  async function addSource() {
+    const url = sourceUrlInput.trim();
+    if (!url) return;
+    setAddingSource(true);
+    try {
+      const added = await api.addDownloadSource(url);
+      setSourceUrlInput("");
+      setSources(await api.listDownloadSources());
+      notify(`Added “${added.name}” (${added.downloadCount} titles)`);
+    } catch (error) {
+      const msg = String(error);
+      if (msg.includes("VERIFICATION_OPENED")) {
+        setSourceUrlInput("");
+        notify("Complete the check in the opened window — it will auto-import and close.");
+      } else {
+        notify(msg);
+      }
+    } finally {
+      setAddingSource(false);
+    }
+  }
+
+  async function importSourceJson() {
+    try {
+      const picked = await open({
+        multiple: false,
+        title: "Import Hydra download source (.json)",
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (typeof picked !== "string") return;
+      const added = await api.importDownloadSourceFile(picked);
+      setSources(await api.listDownloadSources());
+      notify(`Imported “${added.name}” (${added.downloadCount} titles)`);
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
+  async function syncSources() {
+    setSyncingSources(true);
+    try {
+      const updated = await api.syncDownloadSources();
+      setSources(updated.sources);
+      if (updated.failed.length > 0) {
+        notify(`Synced ${updated.sources.length} source(s) · ${updated.failed.length} failed`);
+      } else {
+        notify("Download sources synced");
+      }
+    } catch (error) {
+      notify(String(error));
+    } finally {
+      setSyncingSources(false);
+    }
+  }
+
+  async function removeSource(id: number) {
+    try {
+      await api.removeDownloadSource(id);
+      setSources(await api.listDownloadSources());
+      notify("Download source removed");
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
+  async function pickDownloadFolder() {
+    try {
+      const picked = await open({
+        directory: true,
+        multiple: false,
+        title: "Choose default download folder",
+      });
+      if (typeof picked !== "string") return;
+      await api.setSetting("download_dir", picked);
+      setDownloadDir(picked);
+      notify("Default download folder saved");
     } catch (error) {
       notify(String(error));
     }
@@ -169,6 +274,147 @@ export default function Settings({ notify }: SettingsProps) {
           <p className="subtle">Everything lives on this machine unless you say otherwise.</p>
         </div>
       </header>
+
+      {onChangeTheme && (
+        <section className="panel theme-panel">
+          <div className="panel-head">
+            <div>
+              <h2>Appearance & Theme</h2>
+              <p className="subtle">
+                Switch between the signature Obsidian Orchid look and the seasonal Christmas Eve edition.
+              </p>
+            </div>
+          </div>
+          <div className="theme-picker-grid">
+            <button
+              type="button"
+              className={`theme-choice ${theme === "christmas" ? "active" : ""}`}
+              onClick={() => {
+                onChangeTheme("christmas");
+                notify("Switched to Christmas Eve theme");
+              }}
+            >
+              <div className="theme-swatch theme-swatch--christmas" aria-hidden="true">
+                <span className="swatch-dot swatch-dot--red" />
+                <span className="swatch-dot swatch-dot--green" />
+                <span className="swatch-dot swatch-dot--gold" />
+              </div>
+              <div className="theme-choice-copy">
+                <strong>Christmas Eve</strong>
+                <span className="subtle tiny">Evergreen midnight, crimson &amp; gold accents, gentle snowfall</span>
+              </div>
+              {theme === "christmas" && <span className="pill">Active</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`theme-choice ${theme === "orchid" ? "active" : ""}`}
+              onClick={() => {
+                onChangeTheme("orchid");
+                notify("Switched to Obsidian Orchid theme");
+              }}
+            >
+              <div className="theme-swatch theme-swatch--orchid" aria-hidden="true">
+                <span className="swatch-dot swatch-dot--orchid" />
+                <span className="swatch-dot swatch-dot--violet" />
+                <span className="swatch-dot swatch-dot--ink" />
+              </div>
+              <div className="theme-choice-copy">
+                <strong>Obsidian Orchid</strong>
+                <span className="subtle tiny">Deep obsidian glass with crisp orchid-violet highlights</span>
+              </div>
+              {theme === "orchid" && <span className="pill">Active</span>}
+            </button>
+          </div>
+        </section>
+      )}
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Download sources</h2>
+            <p className="subtle">
+              Kestrel ships zero built-in sources. Add your own Hydra-compatible JSON source
+              URLs to unlock download options on game pages.
+            </p>
+          </div>
+          {sources.length > 0 && (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => void syncSources()}
+              disabled={syncingSources}
+            >
+              {syncingSources ? "Syncing…" : "Sync all"}
+            </button>
+          )}
+        </div>
+
+        <div className="appid-row">
+          <label htmlFor="dl-source-url">Source JSON URL</label>
+          <input
+            id="dl-source-url"
+            value={sourceUrlInput}
+            onChange={(event) => setSourceUrlInput(event.target.value)}
+            placeholder="https://example.com/source.json"
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            className="btn primary small"
+            onClick={() => void addSource()}
+            disabled={addingSource || !sourceUrlInput.trim()}
+          >
+            {addingSource ? "Adding…" : "Add source"}
+          </button>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => void importSourceJson()}
+          >
+            Import .json…
+          </button>
+        </div>
+
+        {sources.length === 0 ? (
+          <p className="subtle tiny" style={{ marginTop: 10 }}>
+            No download sources added yet.
+          </p>
+        ) : (
+          <div className="sources-list">
+            {sources.map((src) => (
+              <div key={src.id} className="source-item">
+                <div className="source-item-info">
+                  <div className="source-item-head">
+                    <span className="source-item-name">{src.name}</span>
+                    <span className="pill">{src.downloadCount} titles</span>
+                  </div>
+                  <span className="subtle tiny source-item-url">{src.url}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn ghost small danger"
+                  onClick={() => void removeSource(src.id)}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="dl-folder-row" style={{ marginTop: 14 }}>
+          <span className="subtle tiny">Download folder</span>
+          <code className="dl-folder-path">{downloadDir || "Default"}</code>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => void pickDownloadFolder()}
+          >
+            Browse…
+          </button>
+        </div>
+      </section>
 
       <section className="panel">
         <div className="panel-head">
@@ -431,7 +677,7 @@ export default function Settings({ notify }: SettingsProps) {
           <div>
             <h2>About Kestrel</h2>
             <p className="subtle">
-              Version 0.1.1 · Rust core, Tauri shell. Idle cost is a single SQLite
+              Version 0.2.0 · Rust core, Tauri shell. Idle cost is a single SQLite
               connection; nothing polls while you are not playing.
             </p>
           </div>

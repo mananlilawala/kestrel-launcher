@@ -2,6 +2,10 @@ mod achievements;
 mod catalogue;
 mod commands;
 mod db;
+mod downloads;
+mod hardware;
+mod hltb;
+mod hosts;
 mod models;
 mod process;
 mod scanner;
@@ -51,6 +55,9 @@ pub fn run() {
 
             let db_arc = Arc::new(Mutex::new(conn));
             app.manage(AppState { db: db_arc.clone() });
+
+            // A download cannot outlive the process: mark leftovers as paused.
+            downloads::reconcile_interrupted(&db_arc);
 
             // Start ultra-lightweight background game & achievement watcher
             watcher::start(app.handle().clone(), db_arc.clone());
@@ -145,6 +152,7 @@ pub fn run() {
             commands::scan_local_achievements,
             commands::reset_achievements,
             commands::profile_stats,
+            commands::achievement_points,
             commands::profile_achievements,
             commands::activity_heatmap,
             commands::recent_sessions,
@@ -167,9 +175,26 @@ pub fn run() {
             commands::get_home_catalogue,
             commands::search_catalogue,
             commands::get_catalogue_game_details,
+            commands::how_long_to_beat,
+            commands::detect_hardware,
+            commands::estimate_fps,
             commands::preview_steam_achievements,
             commands::add_catalogue_game,
             commands::link_game_exe,
+            commands::unlink_game_exe,
+            commands::list_download_sources,
+            commands::add_download_source,
+            commands::import_download_source_file,
+            commands::sync_download_sources,
+            commands::remove_download_source,
+            commands::match_download_options,
+            commands::default_download_dir,
+            commands::list_downloads,
+            commands::start_download,
+            commands::pause_download,
+            commands::resume_download,
+            commands::cancel_download,
+            commands::open_download_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kestrel");

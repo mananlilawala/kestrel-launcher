@@ -45,7 +45,8 @@ export function hueFor(text: string): number {
   return hash;
 }
 
+/** A flat placeholder colour for art that has not loaded yet. */
 export function gradientFor(text: string): string {
   const hue = hueFor(text);
-  return `linear-gradient(135deg, hsl(${hue} 42% 22%), hsl(${(hue + 48) % 360} 38% 12%))`;
+  return `hsl(${hue} 26% 13%)`;
 }

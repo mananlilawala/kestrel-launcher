@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../api";
 import type {
+  AchievementPoints,
   DayActivity,
   Game,
   Profile,
@@ -10,6 +11,7 @@ import type {
   Stats,
   WeeklyReport,
 } from "../types";
+import { formatPoints, rarityOf } from "../points";
 import { formatDate, formatPlaytime, initials } from "../format";
 import { CatalogueImage } from "../components/CatalogueImage";
 import Avatar from "../components/Avatar";
@@ -24,7 +26,27 @@ interface ProfilePageProps {
   notify: (message: string) => void;
 }
 
-const ACCENTS = ["#da70d6", "#6ee7b7", "#7aa2ff", "#f472b6", "#facc15", "#a78bfa"];
+const ACCENTS = [
+  "#da70d6",
+  "#8b5cf6",
+  "#4d8df0",
+  "#22d3ee",
+  "#2fbf8f",
+  "#a3e635",
+  "#facc15",
+  "#f59e0b",
+  "#f97362",
+  "#f472b6",
+  "#fb7185",
+  "#e8e8ee",
+];
+
+const FRAMES: { key: string; label: string }[] = [
+  { key: "none", label: "Plain" },
+  { key: "orchid", label: "Orchid" },
+  { key: "gold", label: "Gold" },
+  { key: "frost", label: "Frost" },
+];
 
 type TabKey = "library" | "achievements";
 
@@ -101,11 +123,15 @@ export default function ProfilePage({
   notify,
 }: ProfilePageProps) {
   const [stats, setStats] = useState<Stats | null>(null);
+  const [points, setPoints] = useState<AchievementPoints | null>(null);
+  const [frame, setFrame] = useState("none");
   const [sessions, setSessions] = useState<Session[]>([]);
   const [achievements, setAchievements] = useState<ProfileAchievement[]>([]);
   const [activity, setActivity] = useState<DayActivity[]>([]);
   const [week, setWeek] = useState<WeeklyReport | null>(null);
   const [tab, setTab] = useState<TabKey>("library");
+  const [shelfQuery, setShelfQuery] = useState("");
+  const [shelfSort, setShelfSort] = useState<"recent" | "playtime" | "name">("playtime");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -169,14 +195,25 @@ export default function ProfilePage({
 
   const load = useCallback(async () => {
     try {
-      const [loadedStats, loadedSessions, loadedAchievements, loadedActivity, loadedWeek] =
-        await Promise.all([
-          api.stats(),
-          api.recentSessions(8),
-          api.profileAchievements(18),
-          api.activityHeatmap(182),
-          api.weeklyReport(7),
-        ]);
+      const [
+        loadedStats,
+        loadedSessions,
+        loadedAchievements,
+        loadedActivity,
+        loadedWeek,
+        loadedPoints,
+        settings,
+      ] = await Promise.all([
+        api.stats(),
+        api.recentSessions(8),
+        api.profileAchievements(18),
+        api.activityHeatmap(182),
+        api.weeklyReport(7),
+        api.achievementPoints().catch(() => null),
+        api.settings().catch(() => ({}) as Record<string, string>),
+      ]);
+      setPoints(loadedPoints);
+      if (profile) setFrame(settings[`profile_frame_${profile.id}`] ?? "none");
       setStats(loadedStats);
       setSessions(loadedSessions);
       setAchievements(loadedAchievements);
@@ -185,7 +222,7 @@ export default function ProfilePage({
     } catch (error) {
       notify(String(error));
     }
-  }, [notify]);
+  }, [notify, profile]);
 
   useEffect(() => {
     void load();
@@ -208,16 +245,22 @@ export default function ProfilePage({
       ? Math.round((stats.unlockedAchievements / stats.totalAchievements) * 100)
       : 0;
 
-  const sortedGames = useMemo(
-    () =>
-      [...games].sort(
-        (a, b) =>
+  const sortedGames = useMemo(() => {
+    const query = shelfQuery.trim().toLowerCase();
+    return [...games]
+      .filter((game) => !query || game.title.toLowerCase().includes(query))
+      .sort((a, b) => {
+        if (shelfSort === "recent") {
+          return (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0) || a.title.localeCompare(b.title);
+        }
+        if (shelfSort === "name") return a.title.localeCompare(b.title);
+        return (
           b.totalSeconds - a.totalSeconds ||
           (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0) ||
           a.title.localeCompare(b.title)
-      ),
-    [games]
-  );
+        );
+      });
+  }, [games, shelfQuery, shelfSort]);
 
   /** Most-played game that has Steam art, used as the banner behind the profile. */
   const bannerGame = useMemo(
@@ -378,13 +421,16 @@ export default function ProfilePage({
             src={sharedLogo ?? profile.avatar}
             accent={profile.accent}
             size="xl"
-            className="profile-avatar"
+            className={`profile-avatar frame-${frame}`}
           />
           <div className="profile-identity-text">
             <div className="profile-name-row">
               <h1>{profile.name}</h1>
               <span className="profile-chip">
                 {signedIn ? "Shared with friends" : "This device only"}
+              </span>
+              <span className="profile-points-chip">
+                {formatPoints(points?.total ?? 0)} pts
               </span>
             </div>
             <p className="profile-meta">
@@ -420,6 +466,35 @@ export default function ProfilePage({
               <span className="profile-tab-count">{achievements.length}</span>
             </button>
           </div>
+
+          {tab === "library" && (
+            <div className="profile-toolbar">
+              <input
+                type="search"
+                className="profile-filter"
+                value={shelfQuery}
+                onChange={(event) => setShelfQuery(event.target.value)}
+                placeholder="Filter library"
+                aria-label="Filter library"
+              />
+              <label className="profile-sort">
+                Sort by
+                <select
+                  value={shelfSort}
+                  onChange={(event) =>
+                    setShelfSort(event.target.value as "recent" | "playtime" | "name")
+                  }
+                >
+                  <option value="playtime">Playtime</option>
+                  <option value="recent">Played recently</option>
+                  <option value="name">Name</option>
+                </select>
+              </label>
+              <span className="profile-count">
+                Library <b>{games.length}</b>
+              </span>
+            </div>
+          )}
 
           {tab === "library" ? (
             games.length === 0 ? (
@@ -485,6 +560,17 @@ export default function ProfilePage({
                     <span className="pach-game">{item.gameTitle}</span>
                   </div>
                   <div className="pach-meta">
+                    {(() => {
+                      const rarity = rarityOf(item.globalPercent);
+                      return (
+                        <span
+                          className={`rarity-chip rarity-${rarity.key}`}
+                          title={`${rarity.label} · ${rarity.points} points`}
+                        >
+                          {rarity.label} +{rarity.points}
+                        </span>
+                      );
+                    })()}
                     {item.globalPercent != null && (
                       <span className="pach-percent">
                         {item.globalPercent.toFixed(1)}%
@@ -536,6 +622,28 @@ export default function ProfilePage({
         </div>
 
         <aside className="profile-rail">
+          <section className="rail-card points-card">
+            <h2 className="rail-title">Kestrel points</h2>
+            <div className="points-total">{formatPoints(points?.total ?? 0)}</div>
+            <span className="rail-note">
+              From {points?.unlocked ?? 0} unlocked achievement
+              {(points?.unlocked ?? 0) === 1 ? "" : "s"} · rarer ones score more
+            </span>
+            {points && points.tiers.length > 0 && (
+              <div className="points-tiers">
+                {points.tiers.map((tier) => (
+                  <div className={`points-tier rarity-${tier.key}`} key={tier.key}>
+                    <span className="points-tier-name">{tier.label}</span>
+                    <span className="points-tier-count">
+                      {tier.count} × {tier.pointsEach}
+                    </span>
+                    <span className="points-tier-value">+{tier.points}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           <section className="rail-card">
             <h2 className="rail-title">Stats</h2>
             <div className="rail-achievement">
@@ -625,7 +733,7 @@ export default function ProfilePage({
                   src={signedIn ? sharedLogo : draftAvatar}
                   accent={draftAccent}
                   size="xl"
-                  className="profile-avatar"
+                  className={`profile-avatar frame-${frame}`}
                 />
                 <div className="profile-avatar-actions">
                   <button
@@ -713,6 +821,27 @@ export default function ProfilePage({
                       onClick={() => setDraftAccent(color)}
                       aria-label={`Accent ${color}`}
                     />
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <label>Avatar frame</label>
+                <div className="chips">
+                  {FRAMES.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className={`chip ${frame === item.key ? "active" : ""}`}
+                      onClick={() => {
+                        setFrame(item.key);
+                        void api
+                          .setSetting(`profile_frame_${profile.id}`, item.key)
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {item.label}
+                    </button>
                   ))}
                 </div>
               </div>

@@ -6,15 +6,19 @@ import type {
   Achievement,
   CatalogueGameDetails,
   Collection,
+  FpsEstimate,
   Game,
+  HltbTimes,
   RunningGame,
 } from "../types";
 import { formatDate, formatPlaytime } from "../format";
+import { formatPoints, rarityOf } from "../points";
 import {
   AchievementIcon,
   AchievementIconPreload,
 } from "../components/AchievementIcon";
 import { CatalogueImage } from "../components/CatalogueImage";
+import { DownloadOptionsModal } from "../components/DownloadOptionsModal";
 
 interface GameDetailProps {
   gameId: number;
@@ -27,6 +31,22 @@ interface GameDetailProps {
 
 type Filter = "all" | "unlocked" | "locked";
 type SortOption = "most_common" | "most_rare" | "recently_unlocked";
+const RESOLUTIONS = [
+  { key: "720p", label: "720p", scale: 1.45 },
+  { key: "1080p", label: "1080p", scale: 1 },
+  { key: "1440p", label: "1440p", scale: 0.66 },
+  { key: "4k", label: "4K", scale: 0.36 },
+] as const;
+
+type ResolutionKey = (typeof RESOLUTIONS)[number]["key"];
+
+function formatHours(value: number | null): string {
+  if (value === null) return "—";
+  if (value < 1) return "Less than an hour";
+  const rounded = value >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
+  return rounded === 1 ? "1 hour" : `${rounded} hours`;
+}
+
 type MediaItem =
   | { kind: "video"; title: string; thumb: string; url: string }
   | { kind: "image"; thumb: string; url: string };
@@ -64,6 +84,12 @@ export default function GameDetail({
   const [syncing, setSyncing] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [mediaIndex, setMediaIndex] = useState(0);
+  const [showDownloads, setShowDownloads] = useState(false);
+  const [tab, setTab] = useState<"overview" | "achievements">("overview");
+  const [playtimes, setPlaytimes] = useState<HltbTimes | null>(null);
+  const [fps, setFps] = useState<FpsEstimate | null>(null);
+  const [detecting, setDetecting] = useState(false);
+  const [resolution, setResolution] = useState<ResolutionKey>("1080p");
 
   const load = useCallback(async () => {
     try {
@@ -104,6 +130,23 @@ export default function GameDetail({
       unlisten.then((fn) => fn()).catch(() => undefined);
     };
   }, [gameId, load]);
+
+  const gameTitle = game?.title ?? "";
+
+  useEffect(() => {
+    if (!gameTitle) return;
+    let alive = true;
+    setPlaytimes(null);
+    api
+      .howLongToBeat(gameTitle)
+      .then((times) => {
+        if (alive) setPlaytimes(times);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [gameTitle]);
 
   const mediaItems = useMemo<MediaItem[]>(() => {
     if (!storeDetails) return [];
@@ -345,12 +388,36 @@ export default function GameDetail({
     }
   }
 
+  async function detectFps() {
+    if (!game?.appid) return;
+    setDetecting(true);
+    try {
+      setFps(await api.estimateFps(game.appid));
+    } catch (error) {
+      notify(String(error));
+    } finally {
+      setDetecting(false);
+    }
+  }
+
   if (!game) {
     return (
       <div className="page">
         <p className="subtle">Loading…</p>
       </div>
     );
+  }
+
+  async function unlinkExe() {
+    if (!game) return;
+    try {
+      const updated = await api.unlinkGameExe(game.id);
+      setGame(updated);
+      await onChanged();
+      notify(`Unlinked the .exe for ${game.title}`);
+    } catch (error) {
+      notify(String(error));
+    }
   }
 
   const isLinked = !game.exePath.startsWith("catalogue://");
@@ -427,15 +494,27 @@ export default function GameDetail({
                 >
                   Copy path
                 </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => void unlinkExe()}
+                >
+                  Unlink .exe
+                </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="btn primary"
-                onClick={linkExe}
-              >
-                Link .exe to Play
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={linkExe}
+                >
+                  Link .exe to Play
+                </button>
+                <button type="button" className="btn ghost" onClick={() => setShowDownloads(true)}>
+                  Download options
+                </button>
+              </>
             )}
             <button type="button" className="btn ghost" onClick={() => void toggleFavorite()}>
               {game.favorite ? "★ Favorited" : "☆ Favorite"}
@@ -451,8 +530,52 @@ export default function GameDetail({
         </div>
       </section>
 
+      <div className="detail-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "overview"}
+          className={`detail-tab ${tab === "overview" ? "active" : ""}`}
+          onClick={() => setTab("overview")}
+        >
+          Overview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "achievements"}
+          className={`detail-tab ${tab === "achievements" ? "active" : ""}`}
+          onClick={() => setTab("achievements")}
+        >
+          Achievements
+          <span className="detail-tab-count">
+            {unlocked}/{achievements.length}
+          </span>
+        </button>
+        <span className="detail-tabs-note">
+          {formatPoints(
+            achievements.reduce(
+              (sum, item) => sum + (item.unlocked ? rarityOf(item.globalPercent).points : 0),
+              0
+            )
+          )}{" "}
+          pts earned
+        </span>
+      </div>
+
+      <DownloadOptionsModal
+        visible={showDownloads}
+        appid={game.appid}
+        title={game.title}
+        coverUrl={storeDetails?.headerImage ?? game.coverUrl}
+        onClose={() => setShowDownloads(false)}
+        notify={notify}
+      />
+
       <div className="detail-grid">
         <div className="detail-main">
+          {tab === "overview" && (
+            <>
           <section className="panel">
             <div className="panel-head">
               <div>
@@ -572,6 +695,10 @@ export default function GameDetail({
             </section>
           )}
 
+            </>
+          )}
+
+          {tab === "achievements" && (
           <section className="panel" id="achievements">
             <div className="panel-head">
               <div>
@@ -579,7 +706,13 @@ export default function GameDetail({
                 <p className="subtle">
                   {achievements.length === 0
                     ? "Link a Steam App ID to load achievements and watch local saves."
-                    : `${unlocked} / ${achievements.length} unlocked · ${progress}%`}
+                    : `${unlocked} / ${achievements.length} unlocked · ${progress}% · ${formatPoints(
+                        achievements.reduce(
+                          (sum, item) =>
+                            sum + (item.unlocked ? rarityOf(item.globalPercent).points : 0),
+                          0
+                        )
+                      )} pts earned`}
                 </p>
               </div>
               <div className="head-actions">
@@ -707,6 +840,7 @@ export default function GameDetail({
               </>
             )}
           </section>
+          )}
         </div>
 
         <aside className="detail-side">
@@ -765,16 +899,34 @@ export default function GameDetail({
               <button
                 type="button"
                 className="btn ghost small"
-                onClick={() =>
-                  document
-                    .getElementById("achievements")
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
-                }
+                onClick={() => setTab("achievements")}
               >
-                See all
+                See all achievements
               </button>
             </div>
           </section>
+
+          {storeDetails?.controllerSupport && (
+            <section className="panel side-card controller-card">
+              <h3>Controller support</h3>
+              <div className="pad-row">
+                <span className="pad-badge">XBOX</span>
+                <span className="pad-badge">PS</span>
+              </div>
+              <span
+                className={`support-chip ${
+                  storeDetails.controllerSupport === "full" ? "is-full" : "is-partial"
+                }`}
+              >
+                {storeDetails.controllerSupport === "full" ? "Full support" : "Partial support"}
+              </span>
+              <p className="subtle tiny">
+                {storeDetails.controllerSupport === "full"
+                  ? "Plays great with Xbox and PlayStation controllers."
+                  : "Menus or some actions may still need the keyboard and mouse."}
+              </p>
+            </section>
+          )}
 
           {storeDetails && (
             <section className="panel side-card">
@@ -810,6 +962,117 @@ export default function GameDetail({
               )}
             </section>
           )}
+          {storeDetails &&
+            (storeDetails.pcRequirements?.minimum ||
+              storeDetails.pcRequirements?.recommended) && (
+              <section className="panel req-panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>System requirements</h2>
+                    <p className="subtle">From the Steam store page.</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    onClick={() => void detectFps()}
+                    disabled={detecting || !game.appid}
+                  >
+                    {detecting ? "Checking…" : "Estimate FPS"}
+                  </button>
+                </div>
+
+                <div className="req-grid">
+                  <div className="req-col">
+                    <h4>Minimum</h4>
+                    <p className="req-text">
+                      {storeDetails.pcRequirements.minimum || "Not listed."}
+                    </p>
+                  </div>
+                  <div className="req-col">
+                    <h4>Recommended</h4>
+                    <p className="req-text">
+                      {storeDetails.pcRequirements.recommended || "Not listed."}
+                    </p>
+                  </div>
+                </div>
+
+                {fps && (
+                  <div className="fps-card">
+                    <div className="fps-head">
+                      <div className="fps-score">
+                        <span className="fps-label">Estimated FPS</span>
+                        <strong className="fps-value">
+                          {Math.round((fps.fpsMin * RESOLUTIONS.find((r) => r.key === resolution)!.scale) / 5) * 5}
+                          –
+                          {Math.round((fps.fpsMax * RESOLUTIONS.find((r) => r.key === resolution)!.scale) / 5) * 5}
+                        </strong>
+                        <span className="fps-verdict">{fps.verdict}</span>
+                      </div>
+                      <div className="fps-res" role="group" aria-label="Resolution">
+                        {RESOLUTIONS.map((option) => (
+                          <button
+                            key={option.key}
+                            type="button"
+                            className={`fps-res-btn ${option.key === resolution ? "is-on" : ""}`}
+                            onClick={() => setResolution(option.key)}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <dl className="fps-specs">
+                      <div>
+                        <dt>GPU</dt>
+                        <dd>{fps.device.gpu}</dd>
+                      </div>
+                      <div>
+                        <dt>CPU</dt>
+                        <dd>{fps.device.cpu}</dd>
+                      </div>
+                      <div>
+                        <dt>Memory</dt>
+                        <dd>{fps.device.ramGb > 0 ? `${fps.device.ramGb} GB RAM` : "Unknown"}</dd>
+                      </div>
+                    </dl>
+                    <p className="subtle tiny">{fps.note}</p>
+                  </div>
+                )}
+              </section>
+            )}
+
+          {playtimes &&
+            (playtimes.main !== null ||
+              playtimes.mainPlus !== null ||
+              playtimes.completionist !== null) && (
+              <section className="panel hltb-panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>How long to beat</h2>
+                    <p className="subtle">Community averages from HowLongToBeat.</p>
+                  </div>
+                </div>
+                <div className="hltb-grid">
+                  <div className="hltb-item">
+                    <b>Main Story</b>
+                    <strong>{formatHours(playtimes.main)}</strong>
+                    <span>Community average</span>
+                  </div>
+                  <div className="hltb-item">
+                    <b>Main + Sides</b>
+                    <strong>{formatHours(playtimes.mainPlus)}</strong>
+                    <span>Community average</span>
+                  </div>
+                  <div className="hltb-item">
+                    <b>Completionist</b>
+                    <strong>{formatHours(playtimes.completionist)}</strong>
+                    <span>Community average</span>
+                  </div>
+                </div>
+              </section>
+            )}
+
         </aside>
       </div>
     </div>
@@ -894,6 +1157,17 @@ function AchievementRow({
       </div>
 
       <div className="ach-side">
+        {(() => {
+          const rarity = rarityOf(achievement.globalPercent);
+          return (
+            <span
+              className={`rarity-chip rarity-${rarity.key}`}
+              title={`${rarity.label} · ${rarity.points} points`}
+            >
+              {rarity.label} +{rarity.points}
+            </span>
+          );
+        })()}
         {achievement.globalPercent !== null && (
           <span className={`rarity ${rare ? "rare" : ""}`}>
             {achievement.globalPercent.toFixed(1)}%

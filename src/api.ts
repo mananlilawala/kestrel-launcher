@@ -1,10 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   Achievement,
+  AchievementPoints,
   CatalogueGameDetails,
   CataloguePage,
   Collection,
   DayActivity,
+  DownloadItem,
+  DownloadOption,
+  DownloadSource,
+  FpsEstimate,
+  HardwareInfo,
+  HltbTimes,
+  SyncSourcesOutcome,
   Game,
   HomeCatalogue,
   HydraAchievementDef,
@@ -65,6 +73,7 @@ export const api = {
     invoke<SyncOutcome>("reset_achievements", { gameId }),
 
   stats: () => invoke<Stats>("profile_stats"),
+  achievementPoints: () => invoke<AchievementPoints>("achievement_points"),
   profileAchievements: (limit = 24) =>
     invoke<ProfileAchievement[]>("profile_achievements", { limit }),
   activityHeatmap: (days = 182) =>
@@ -109,10 +118,44 @@ export const api = {
     }),
   getCatalogueGameDetails: (appid: number) =>
     invoke<CatalogueGameDetails>("get_catalogue_game_details", { appid }),
+  howLongToBeat: (title: string) =>
+    invoke<HltbTimes | null>("how_long_to_beat", { title }),
+  detectHardware: () => invoke<HardwareInfo>("detect_hardware"),
+  estimateFps: (appid: number) => invoke<FpsEstimate>("estimate_fps", { appid }),
   previewSteamAchievements: (appid: number) =>
     invoke<HydraAchievementDef[]>("preview_steam_achievements", { appid }),
   addCatalogueGame: (appid: number, title: string, exePath: string) =>
     invoke<Game>("add_catalogue_game", { appid, title, exePath }),
+  unlinkGameExe: (id: number) => invoke<Game>("unlink_game_exe", { id }),
+
   linkGameExe: (id: number, exePath: string) =>
     invoke<Game>("link_game_exe", { id, exePath }),
+
+  listDownloadSources: () => invoke<DownloadSource[]>("list_download_sources"),
+  addDownloadSource: (url: string) =>
+    invoke<DownloadSource>("add_download_source", { url }),
+  importDownloadSourceFile: (path: string) =>
+    invoke<DownloadSource>("import_download_source_file", { path }),
+  syncDownloadSources: () => invoke<SyncSourcesOutcome>("sync_download_sources"),
+  removeDownloadSource: (id: number) =>
+    invoke<void>("remove_download_source", { id }),
+  matchDownloadOptions: (title: string) =>
+    invoke<DownloadOption[]>("match_download_options", { title }),
+
+  defaultDownloadDir: () => invoke<string>("default_download_dir"),
+  listDownloads: () => invoke<DownloadItem[]>("list_downloads"),
+  startDownload: (params: {
+    appid: number | null;
+    title: string;
+    coverUrl: string | null;
+    sourceName: string;
+    url: string;
+    saveDir?: string;
+    saveName?: string;
+  }) => invoke<number>("start_download", params),
+  pauseDownload: (id: number) => invoke<void>("pause_download", { id }),
+  resumeDownload: (id: number) => invoke<void>("resume_download", { id }),
+  cancelDownload: (id: number) => invoke<void>("cancel_download", { id }),
+  openDownloadFolder: (path: string) =>
+    invoke<void>("open_download_folder", { path }),
 };

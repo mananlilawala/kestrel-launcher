@@ -9,7 +9,7 @@ Unicode true
 !define APPNAME "Kestrel"
 !define APPEXE "kestrel.exe"
 !define APPID "app.kestrel.launcher"
-!define APPVERSION "0.1.1"
+!define APPVERSION "0.2.0"
 !define PUBLISHER "Kestrel"
 !define WEBVIEW2_URL "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 
@@ -57,7 +57,7 @@ FunctionEnd
 Section "Kestrel (required)" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
-  File "..\src-tauri\target\release\kestrel.exe"
+  File "${__FILEDIR__}\..\src-tauri\target\release\kestrel.exe"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\Kestrel"
