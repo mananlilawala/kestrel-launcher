@@ -22,20 +22,35 @@
 
 :root {
   --font-display: "Poppins", "Satoshi", system-ui, sans-serif;
-  /* Flat surfaces: no gradient tokens anywhere in the shell. */
-  --surface-glass: #101015;
-  --surface-card: #0d0d12;
-  --btn-primary-bg: #da70d6;
-  --btn-primary-hover: #e88ae3;
-  --sidebar-bg: #0a0a0e;
-}
 
-html[data-theme="christmas"] {
-  --surface-glass: #0c1613;
-  --surface-card: #0a1310;
-  --btn-primary-bg: #dc2626;
-  --btn-primary-hover: #ef4444;
-  --sidebar-bg: #07100c;
+  /* One theme: red, dark and white. Flat surfaces, no gradient tokens. */
+  --bg: #08080a;
+  --bg-deep: #050506;
+  --panel: #101013;
+  --panel-2: #16161a;
+  --line: rgba(255, 255, 255, 0.085);
+  --line-soft: rgba(255, 255, 255, 0.055);
+  --text: #f5f5f7;
+  --muted: rgba(245, 245, 247, 0.6);
+
+  --accent: #e11d2e;
+  --accent-soft: rgba(225, 29, 46, 0.14);
+  --accent-line: rgba(255, 59, 74, 0.46);
+  --red: #ff3b4a;
+  --red-deep: #b3121f;
+
+  --surface-glass: #101013;
+  --surface-card: #101013;
+  --btn-primary-bg: #e11d2e;
+  --btn-primary-hover: #ff3b4a;
+  --sidebar-bg: #0b0b0e;
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --glow-accent: rgba(225, 29, 46, 0.3);
+
+  --radius: 16px;
+  --radius-sm: 10px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 0.22s;
 }
 
 /* Solid page backgrounds: the ambient purple glow blobs are gone. */
@@ -96,17 +111,12 @@ h4,
 .btn.primary {
   background: var(--accent);
   border-color: transparent;
-  color: #16060f;
+  color: #fff;
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--btn-primary-hover);
   border-color: transparent;
-  filter: brightness(1.09);
-}
-
-html[data-theme="christmas"] .btn.primary {
-  color: #fff8f8;
 }
 
 .progress-fill,
@@ -245,8 +255,8 @@ html {
 }
 
 .rarity-mythic {
-  color: #f2b8ee;
-  background: #2a1428;
+  color: #ff9aa2;
+  background: #2a1418;
 }
 
 .rarity-legendary {
@@ -283,12 +293,8 @@ html {
   letter-spacing: 0.04em;
   padding: 3px 9px;
   border-radius: 999px;
-  color: #16060f;
+  color: #fff;
   background: var(--accent);
-}
-
-html[data-theme="christmas"] .profile-points-chip {
-  color: #fff8f8;
 }
 
 .points-card .points-total {
@@ -337,8 +343,9 @@ html[data-theme="christmas"] .profile-points-chip {
 }
 
 /* Avatar frames (cosmetic, picked in the profile editor). */
+.avatar.frame-crimson,
 .avatar.frame-orchid {
-  box-shadow: 0 0 0 3px var(--accent), 0 0 0 6px rgba(218, 112, 214, 0.18);
+  box-shadow: 0 0 0 3px var(--accent), 0 0 0 6px rgba(225, 29, 46, 0.18);
 }
 
 .avatar.frame-gold {
@@ -1995,3 +2002,502 @@ html[data-theme="christmas"] .profile-points-chip {
 .detail-side .hltb-item strong {
   font-size: 17px;
 }
+
+/* ==========================================================================
+   KESTREL DEFAULT THEME — RED / DARK / WHITE
+   One look, no switcher. Flat colours, soft motion, calm hover states.
+   ========================================================================== */
+
+html {
+  color-scheme: dark;
+  background: var(--bg);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(225, 29, 46, 0.32);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Thin, quiet scrollbars everywhere. */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #2a2a30;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #3d3d45;
+  background-clip: padding-box;
+}
+
+.main {
+  scroll-behavior: smooth;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+/* ------------------------------------------------------------- title bar */
+
+.titlebar {
+  background: #08080a;
+  border-bottom: 1px solid var(--line-soft);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.titlebar-search {
+  background: #121216;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+}
+
+.titlebar-search:focus-within {
+  background: #16161b;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px rgba(225, 29, 46, 0.12);
+}
+
+.titlebar-nav-btn,
+.titlebar-btn {
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.titlebar-nav-btn:active:not(:disabled),
+.titlebar-btn:active {
+  transform: scale(0.92);
+}
+
+.titlebar-btn--close:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ---------------------------------------------------------------- sidebar */
+
+.sidebar {
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--line-soft);
+  backdrop-filter: none;
+}
+
+.sx-brand-name {
+  letter-spacing: 0.02em;
+}
+
+.sx-mark,
+.brand-mark {
+  color: var(--accent);
+  filter: none;
+}
+
+.sx-nav-item,
+.nav-item,
+.sx-game,
+.sidebar-game-item {
+  border-radius: 8px;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sx-nav-item:hover,
+.nav-item:hover,
+.sx-game:hover,
+.sidebar-game-item:hover {
+  background: #1a1a20;
+  color: var(--text);
+}
+
+.sx-nav-item.active,
+.nav-item.active,
+.sx-game.active {
+  background: #211417;
+  color: #fff;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.sx-nav-item.active .sx-nav-icon,
+.nav-item.active .nav-icon {
+  color: var(--accent);
+}
+
+.sx-profile {
+  background: #121216;
+  border-color: var(--line-soft);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.sx-profile:hover {
+  border-color: var(--line);
+  background: #16161b;
+}
+
+.sx-profile.open {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px rgba(225, 29, 46, 0.1);
+}
+
+.sx-menu {
+  background: #141418;
+  border-color: var(--line);
+  box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.95);
+  animation: k-pop 0.16s var(--ease) both;
+}
+
+.sx-menu button {
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sx-menu button:hover {
+  background: #1e1e24;
+}
+
+.sx-bigpicture {
+  background: #101014;
+  border-color: var(--line-soft);
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.sx-bigpicture:hover {
+  background: #16161b;
+  border-color: var(--accent-line);
+  color: #fff;
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+.btn {
+  background: #16161a;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    transform 0.12s var(--ease), color 0.15s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: #1e1e24;
+  border-color: var(--line);
+  transform: none;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--btn-primary-hover);
+  border-color: transparent;
+  transform: none;
+}
+
+.btn.ghost {
+  background: transparent;
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: #17171c;
+}
+
+.btn.danger {
+  color: #ff8b93;
+  border-color: rgba(255, 59, 74, 0.28);
+  background: transparent;
+}
+
+.btn.danger:hover:not(:disabled) {
+  background: rgba(225, 29, 46, 0.12);
+  border-color: var(--accent-line);
+}
+
+/* ----------------------------------------------------------------- inputs */
+
+input,
+select,
+textarea {
+  accent-color: var(--accent);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.search,
+.sx-filter input,
+.profile-filter,
+.profile-sort select,
+.titlebar-search input {
+  transition: border-color 0.16s ease, background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.search:focus-within,
+.sx-filter input:focus,
+.profile-filter:focus,
+.profile-sort select:focus {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px rgba(225, 29, 46, 0.1);
+}
+
+/* ----------------------------------------------------- surfaces and cards */
+
+.panel,
+.library-rail,
+.modal,
+.side-card {
+  background: var(--panel);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.panel-head h2,
+.panel-title {
+  letter-spacing: -0.01em;
+}
+
+.cat-card-media,
+.game-card,
+.spotlight-card,
+.profile-tile,
+.friend-stat,
+.acquaintance-card {
+  transition: transform 0.24s var(--ease), border-color 0.2s ease,
+    box-shadow 0.24s var(--ease), background-color 0.2s ease;
+}
+
+.game-card:hover,
+.cat-card:hover .cat-card-media,
+.spotlight-card:hover,
+.profile-tile:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent-line);
+  box-shadow: 0 20px 40px -28px rgba(0, 0, 0, 0.95);
+}
+
+.game-card img,
+.cat-card-media img,
+.spotlight-card img,
+.profile-tile img {
+  transition: transform 0.4s var(--ease);
+}
+
+.game-card:hover img,
+.cat-card:hover .cat-card-media img,
+.spotlight-card:hover img,
+.profile-tile:hover img {
+  transform: scale(1.04);
+}
+
+/* Page change: quick fade and a short lift, never a bounce. */
+.page {
+  animation: kestrel-page-in 0.24s var(--ease) both;
+}
+
+@keyframes kestrel-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------- accents */
+
+.pill,
+.gbadge {
+  border-radius: 7px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pill {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+
+.progress > span,
+.rail-progress > span,
+.progress-fill,
+.rail-bar span,
+.weekly-bar span,
+.week-bar-track span {
+  background: var(--accent);
+}
+
+.progress,
+.rail-progress {
+  background: #232328;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.boot-mark {
+  background: var(--accent);
+  border-radius: 8px;
+}
+
+/* -------------------------------------------------------------- tab bars */
+
+.detail-tab,
+.profile-tab {
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.detail-tab.active,
+.profile-tab.active {
+  color: #fff;
+  border-bottom-color: var(--accent);
+}
+
+.detail-tab.active .detail-tab-count {
+  background: #2b171a;
+  color: #ffc9cd;
+}
+
+/* ---------------------------------------------------------- overlays etc */
+
+.modal-backdrop {
+  background: rgba(4, 4, 6, 0.72);
+  backdrop-filter: blur(6px);
+  animation: kestrel-fade 0.18s ease both;
+}
+
+.modal {
+  animation: k-pop 0.2s var(--ease) both;
+}
+
+@keyframes kestrel-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.toast {
+  background: #17171b;
+  border: 1px solid var(--accent-line);
+  border-radius: 10px;
+  color: #fff;
+  box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.95);
+  animation: k-toast-in 0.22s var(--ease) both;
+}
+
+.cat-img-skeleton {
+  background: linear-gradient(100deg, #141418 30%, #1c1c22 50%, #141418 70%);
+  background-size: 220% 100%;
+  animation: kestrel-shimmer 1.4s linear infinite;
+}
+
+@keyframes kestrel-shimmer {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+/* --------------------------------------------------------------- big picture */
+
+.bigpicture {
+  background: #070709;
+  animation: kestrel-fade 0.2s ease both;
+}
+
+.bp-eyebrow {
+  color: var(--accent);
+}
+
+/* --------------------------------------------------------- profile pieces */
+
+.profile-cover-scrim,
+.friend-cover-scrim {
+  background: rgba(6, 6, 8, 0.6);
+}
+
+.profile-tab {
+  border-bottom: 2px solid transparent;
+}
+
+/* Achievements read faster with one calm hover colour. */
+.ach,
+.detail-ach-list li {
+  border-color: var(--line-soft);
+  transition: background-color 0.16s ease, border-color 0.16s ease,
+    transform 0.16s var(--ease);
+}
+
+.ach:hover,
+.detail-ach-list li:hover {
+  background: #17171c;
+  border-color: var(--line);
+}
+
+/* Smoother art in the home slideshow. */
+.showcase-slide {
+  transition: opacity 0.8s var(--ease);
+}
+
+.showcase-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(8, 8, 10, 0.94) 0%,
+    rgba(8, 8, 10, 0.62) 46%,
+    rgba(8, 8, 10, 0.08) 100%
+  );
+}
+
+.showcase-dot {
+  transition: background-color 0.2s ease, width 0.24s var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

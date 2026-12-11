@@ -7,11 +7,9 @@ import type { DownloadSource } from "../types";
 
 interface SettingsProps {
   notify: (message: string) => void;
-  theme?: "orchid" | "christmas";
-  onChangeTheme?: (theme: "orchid" | "christmas") => void;
 }
 
-export default function Settings({ notify, theme = "christmas", onChangeTheme }: SettingsProps) {
+export default function Settings({ notify }: SettingsProps) {
   const social = useSocial();
   const [enableSteamCache, setEnableSteamCache] = useState(true);
   const [trackExternal, setTrackExternal] = useState(true);
@@ -274,60 +272,6 @@ export default function Settings({ notify, theme = "christmas", onChangeTheme }:
           <p className="subtle">Everything lives on this machine unless you say otherwise.</p>
         </div>
       </header>
-
-      {onChangeTheme && (
-        <section className="panel theme-panel">
-          <div className="panel-head">
-            <div>
-              <h2>Appearance & Theme</h2>
-              <p className="subtle">
-                Switch between the signature Obsidian Orchid look and the seasonal Christmas Eve edition.
-              </p>
-            </div>
-          </div>
-          <div className="theme-picker-grid">
-            <button
-              type="button"
-              className={`theme-choice ${theme === "christmas" ? "active" : ""}`}
-              onClick={() => {
-                onChangeTheme("christmas");
-                notify("Switched to Christmas Eve theme");
-              }}
-            >
-              <div className="theme-swatch theme-swatch--christmas" aria-hidden="true">
-                <span className="swatch-dot swatch-dot--red" />
-                <span className="swatch-dot swatch-dot--green" />
-                <span className="swatch-dot swatch-dot--gold" />
-              </div>
-              <div className="theme-choice-copy">
-                <strong>Christmas Eve</strong>
-                <span className="subtle tiny">Evergreen midnight, crimson &amp; gold accents, gentle snowfall</span>
-              </div>
-              {theme === "christmas" && <span className="pill">Active</span>}
-            </button>
-
-            <button
-              type="button"
-              className={`theme-choice ${theme === "orchid" ? "active" : ""}`}
-              onClick={() => {
-                onChangeTheme("orchid");
-                notify("Switched to Obsidian Orchid theme");
-              }}
-            >
-              <div className="theme-swatch theme-swatch--orchid" aria-hidden="true">
-                <span className="swatch-dot swatch-dot--orchid" />
-                <span className="swatch-dot swatch-dot--violet" />
-                <span className="swatch-dot swatch-dot--ink" />
-              </div>
-              <div className="theme-choice-copy">
-                <strong>Obsidian Orchid</strong>
-                <span className="subtle tiny">Deep obsidian glass with crisp orchid-violet highlights</span>
-              </div>
-              {theme === "orchid" && <span className="pill">Active</span>}
-            </button>
-          </div>
-        </section>
-      )}
 
       <section className="panel">
         <div className="panel-head">

@@ -1,10 +1,9 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import type { Game, Profile, RunningGame } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import Sidebar from "./components/Sidebar";
-import { Snowfall } from "./components/Snowfall";
 // Pages are split into their own chunks: the launcher opens on Home and the
 // heavier screens (game details, friends, chat, settings) load on demand.
 const Home = lazy(() => import("./pages/Home"));
@@ -20,12 +19,13 @@ const Settings = lazy(() => import("./pages/Settings"));
 const FriendProfilePage = lazy(() => import("./pages/FriendProfile"));
 import BigPicture from "./components/BigPicture";
 import AuthScreen from "./components/AuthScreen";
+import { DetailSkeleton } from "./components/DetailSkeleton";
 import { useSocial } from "./SocialProvider";
 import { useActivitySync } from "./hooks/useActivitySync";
 
 export type Route =
   | { page: "home" }
-  | { page: "discover"; query?: string }
+  | { page: "discover"; query?: string; tag?: string | null }
   | { page: "catalogueGame"; appid: number; from: "home" | "discover" }
   | { page: "library" }
   | { page: "downloads" }
@@ -48,35 +48,8 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [bigPicture, setBigPicture] = useState(false);
   const [points, setPoints] = useState(0);
-  const [theme, setTheme] = useState<"orchid" | "christmas">(() => {
-    try {
-      return localStorage.getItem("kestrel_theme") === "orchid" ? "orchid" : "christmas";
-    } catch {
-      return "christmas";
-    }
-  });
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem("kestrel_theme", theme);
-    } catch {
-      // Ignore storage errors in restricted environments
-    }
-  }, [theme]);
-
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next = prev === "christmas" ? "orchid" : "christmas";
-      void api.setSetting("theme", next).catch(() => undefined);
-      return next;
-    });
-  }, []);
-
-  const changeTheme = useCallback((next: "orchid" | "christmas") => {
-    setTheme(next);
-    void api.setSetting("theme", next).catch(() => undefined);
-  }, []);
+  const [dlSummary, setDlSummary] = useState({ count: 0, speedBps: 0 });
+  const mainRef = useRef<HTMLElement | null>(null);
 
   const route = history[historyIndex] ?? { page: "home" };
 
@@ -86,6 +59,11 @@ export default function App() {
       return [...sliced, next];
     });
     setHistoryIndex((i) => i + 1);
+  }, [historyIndex]);
+
+  // New screen, new top of page: no leftover scroll position from the last one.
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
   }, [historyIndex]);
 
   const goBack = useCallback(() => {
@@ -191,10 +169,22 @@ export default function App() {
   );
 
   useEffect(() => {
+    const syncDownloads = () => {
+      void api
+        .listDownloads()
+        .then((list) => {
+          const active = list.filter((d) => d.status === "active");
+          const speedBps = active.reduce((sum, d) => sum + (d.speedBps ?? 0), 0);
+          setDlSummary({ count: active.length, speedBps });
+        })
+        .catch(() => undefined);
+    };
+    syncDownloads();
     const pending = [
       listen("session-started", () => void refresh()),
       listen("session-ended", () => void refresh()),
       listen("library-updated", () => void refresh()),
+      listen("downloads-updated", syncDownloads),
       listen<{ achievements?: Array<{ title: string }> }>(
         "achievement-unlocked",
         (event) => {
@@ -226,6 +216,7 @@ export default function App() {
   }, [ready, refresh]);
 
   const activeProfile = profiles.find((profile) => profile.id === activeId) ?? null;
+  const runningIds = new Set(running.map((r) => r.gameId));
 
   // The shared display name follows the active Kestrel profile, so friends see
   // "pelke" rather than whatever the signup form captured.
@@ -260,15 +251,15 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      {theme === "christmas" && <Snowfall />}
       <TitleBar
         canGoBack={historyIndex > 0}
         canGoForward={historyIndex < history.length - 1}
         onBack={goBack}
         onForward={goForward}
         onSearch={(q) => navigate({ page: "discover", query: q })}
-        theme={theme}
-        onToggleTheme={toggleTheme}
+        activeDownloadCount={dlSummary.count}
+        activeDownloadSpeedBps={dlSummary.speedBps}
+        onOpenDownloads={() => navigate({ page: "downloads" })}
       />
 
       <div className="app">
@@ -276,18 +267,30 @@ export default function App() {
           profiles={profiles}
           activeId={activeId}
           games={games}
+          runningIds={runningIds}
+          activeDownloadCount={dlSummary.count}
           route={route}
           onNavigate={navigate}
           onBigPicture={() => setBigPicture(true)}
           points={points}
         />
 
-        <main className="main">
+        <main className="main" ref={mainRef}>
           <Suspense
             fallback={
-              <div className="page">
-                <p className="subtle">Loading…</p>
-              </div>
+              route.page === "game" || route.page === "catalogueGame" ? (
+                <DetailSkeleton
+                  onBack={goBack}
+                  backLabel={route.page === "game" ? "Library" : "Back"}
+                />
+              ) : (
+                <div className="page">
+                  <div className="ak-skel-spinner-row" style={{ padding: "24px 0" }}>
+                    <span className="ak-spinner" aria-hidden="true" />
+                    <span className="subtle">Loading…</span>
+                  </div>
+                </div>
+              )
             }
           >
           {route.page === "home" && (
@@ -297,7 +300,7 @@ export default function App() {
                 navigate({ page: "catalogueGame", appid, from: "home" })
               }
               onOpenLibraryGame={(id) => navigate({ page: "game", id })}
-              onOpenDiscover={() => navigate({ page: "discover" })}
+              onOpenDiscover={(tag) => navigate({ page: "discover", tag })}
               onChanged={refresh}
               notify={notify}
             />
@@ -306,6 +309,7 @@ export default function App() {
           {route.page === "discover" && (
             <Discover
               initialQuery={route.query}
+              initialTag={route.tag}
               onOpenCatalogueGame={(appid) =>
                 navigate({ page: "catalogueGame", appid, from: "discover" })
               }
@@ -319,6 +323,7 @@ export default function App() {
               libraryGames={games}
               onBack={goBack}
               onOpenLibraryGame={(id) => navigate({ page: "game", id })}
+              onOpenDownloads={() => navigate({ page: "downloads" })}
               onChanged={refresh}
               notify={notify}
             />
@@ -342,6 +347,7 @@ export default function App() {
               running={running.find((item) => item.gameId === route.id) ?? null}
               onStop={stopGame}
               onBack={() => navigate({ page: "library" })}
+              onOpenDownloads={() => navigate({ page: "downloads" })}
               onChanged={refresh}
               notify={notify}
             />
@@ -377,9 +383,7 @@ export default function App() {
 
           {route.page === "messages" && <Messages notify={notify} />}
 
-          {route.page === "settings" && (
-            <Settings notify={notify} theme={theme} onChangeTheme={changeTheme} />
-          )}
+          {route.page === "settings" && <Settings notify={notify} />}
           </Suspense>
         </main>
       </div>

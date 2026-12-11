@@ -11,6 +11,7 @@ interface DownloadOptionsModalProps {
   title: string;
   coverUrl: string | null;
   onClose: () => void;
+  onStarted?: () => void;
   notify: (message: string) => void;
 }
 
@@ -35,6 +36,7 @@ export function DownloadOptionsModal({
   title,
   coverUrl,
   onClose,
+  onStarted,
   notify,
 }: DownloadOptionsModalProps) {
   const [options, setOptions] = useState<DownloadOption[]>([]);
@@ -64,13 +66,14 @@ export function DownloadOptionsModal({
       setStartingUri(params.url);
       try {
         const id = await api.startDownload(params);
+        pendingRef.current = null;
+        onClose();
         if (id === 0) {
           notify("Opened magnet link in your torrent client");
         } else {
-          notify(`Started downloading “${params.title}” — view progress in Downloads`);
+          notify(`Started downloading “${params.title}”`);
+          onStarted?.();
         }
-        pendingRef.current = null;
-        onClose();
       } catch (error) {
         const msg = String(error);
         if (msg.includes("NEEDS_BROWSER")) {
@@ -85,16 +88,17 @@ export function DownloadOptionsModal({
         setStartingUri(null);
       }
     },
-    [notify, onClose]
+    [notify, onClose, onStarted]
   );
 
   useEffect(() => {
     if (visible) void load();
   }, [visible, load]);
 
-  // The resolver window sends the real file link when the host check passes.
+  // The resolver window sends either "download-link" (direct URL) or
+  // "downloads-updated" (when Tauri intercepts the browser download directly).
   useEffect(() => {
-    const unlisten = listen<ResolvedLink>("download-link", (event) => {
+    const unlistenLink = listen<ResolvedLink>("download-link", (event) => {
       const pending = pendingRef.current;
       if (!pending) return;
       pendingRef.current = null;
@@ -105,10 +109,21 @@ export function DownloadOptionsModal({
         saveName: link.name ?? pending.saveName,
       });
     });
+
+    const unlistenUpdated = listen("downloads-updated", () => {
+      if (!pendingRef.current) return;
+      const titleStarted = pendingRef.current.title;
+      pendingRef.current = null;
+      onClose();
+      notify(`Started downloading “${titleStarted}”`);
+      onStarted?.();
+    });
+
     return () => {
-      unlisten.then((fn) => fn()).catch(() => undefined);
+      unlistenLink.then((fn) => fn()).catch(() => undefined);
+      unlistenUpdated.then((fn) => fn()).catch(() => undefined);
     };
-  }, [startWithUrl]);
+  }, [startWithUrl, onClose, onStarted, notify]);
 
   if (!visible) return null;
 

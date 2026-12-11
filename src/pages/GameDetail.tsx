@@ -18,13 +18,16 @@ import {
   AchievementIconPreload,
 } from "../components/AchievementIcon";
 import { CatalogueImage } from "../components/CatalogueImage";
+import { DetailSkeleton } from "../components/DetailSkeleton";
 import { DownloadOptionsModal } from "../components/DownloadOptionsModal";
+import { TrailerVideo } from "../components/TrailerVideo";
 
 interface GameDetailProps {
   gameId: number;
   running: RunningGame | null;
   onStop: (id: number) => void | Promise<void>;
   onBack: () => void;
+  onOpenDownloads?: () => void;
   onChanged: () => void | Promise<void>;
   notify: (message: string) => void;
 }
@@ -64,6 +67,7 @@ export default function GameDetail({
   running,
   onStop,
   onBack,
+  onOpenDownloads,
   onChanged,
   notify,
 }: GameDetailProps) {
@@ -85,7 +89,6 @@ export default function GameDetail({
   const [launching, setLaunching] = useState(false);
   const [mediaIndex, setMediaIndex] = useState(0);
   const [showDownloads, setShowDownloads] = useState(false);
-  const [tab, setTab] = useState<"overview" | "achievements">("overview");
   const [playtimes, setPlaytimes] = useState<HltbTimes | null>(null);
   const [fps, setFps] = useState<FpsEstimate | null>(null);
   const [detecting, setDetecting] = useState(false);
@@ -147,6 +150,29 @@ export default function GameDetail({
       alive = false;
     };
   }, [gameTitle]);
+
+  const gameAppid = game?.appid ?? null;
+  useEffect(() => {
+    if (!gameAppid) {
+      setFps(null);
+      return;
+    }
+    let alive = true;
+    setFps(null);
+    setDetecting(true);
+    api
+      .estimateFps(gameAppid)
+      .then((res) => {
+        if (alive) setFps(res);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setDetecting(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [gameAppid]);
 
   const mediaItems = useMemo<MediaItem[]>(() => {
     if (!storeDetails) return [];
@@ -388,24 +414,8 @@ export default function GameDetail({
     }
   }
 
-  async function detectFps() {
-    if (!game?.appid) return;
-    setDetecting(true);
-    try {
-      setFps(await api.estimateFps(game.appid));
-    } catch (error) {
-      notify(String(error));
-    } finally {
-      setDetecting(false);
-    }
-  }
-
   if (!game) {
-    return (
-      <div className="page">
-        <p className="subtle">Loading…</p>
-      </div>
-    );
+    return <DetailSkeleton onBack={onBack} backLabel="Library" />;
   }
 
   async function unlinkExe() {
@@ -424,55 +434,78 @@ export default function GameDetail({
 
   return (
     <div className="page detail">
-      <section className="detail-hero">
-        <CatalogueImage
-          title={game.title}
-          appid={game.appid}
-          variant="hero"
-          sources={[
-            storeDetails?.heroImage,
-            storeDetails?.backgroundImage,
-            storeDetails?.headerImage,
-            game.coverUrl,
-          ]}
-          className="detail-hero-bg"
-        />
-        <div className="detail-hero-scrim" />
-
-        <div className="detail-hero-top">
-          <button type="button" className="back-pill" onClick={onBack}>
-            ← Library
-          </button>
-          <h1>{game.title}</h1>
+      <section className="ak-detail-hero ak-detail-hero--bleed">
+        <div className="ak-detail-hero-bg">
+          <CatalogueImage
+            title={game.title}
+            appid={game.appid}
+            variant="hero"
+            sources={[
+              storeDetails?.heroImage,
+              storeDetails?.backgroundImage,
+              storeDetails?.headerImage,
+              game.coverUrl,
+            ]}
+          />
         </div>
+        <div className="ak-detail-hero-scrim" />
 
-        <div className="detail-hero-bar">
-          <div className="detail-hero-meta">
-            <span>
-              {running && (
-                <span className="playing-chip">
-                  <span className="live-dot" aria-hidden="true" />
-                  Playing now
-                </span>
-              )}
-              {formatPlaytime(game.totalSeconds)} played · {game.playCount} session
-              {game.playCount === 1 ? "" : "s"}
-            </span>
-            <span className="subtle">
-              Last played {formatDate(game.lastPlayedAt).toLowerCase()}
-              {storeDetails?.developers?.length
-                ? ` · ${storeDetails.developers.join(", ")}`
-                : ""}
+        <div className="ak-detail-top">
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <button type="button" className="ak-btn sm" onClick={onBack}>
+              ← Library
+            </button>
+            <span
+              className={`ak-pill ${
+                running ? "ak-pill--red" : isLinked ? "ak-pill--ok" : ""
+              }`}
+            >
+              {running ? "• Playing now" : isLinked ? "• Installed · Ready" : "• Not linked"}
             </span>
           </div>
 
-          <div className="detail-hero-actions">
+          <div className="ak-detail-stats">
+            <div className="ak-detail-stat">
+              <span className="ak-detail-stat-k">Played</span>
+              <span className="ak-detail-stat-v">{formatPlaytime(game.totalSeconds)}</span>
+            </div>
+            <div className="ak-detail-stat">
+              <span className="ak-detail-stat-k">Last played</span>
+              <span className="ak-detail-stat-v">{formatDate(game.lastPlayedAt)}</span>
+            </div>
+            <div className="ak-detail-stat">
+              <span className="ak-detail-stat-k">Achievements</span>
+              <span className="ak-detail-stat-v">
+                {unlocked}/{achievements.length}
+              </span>
+            </div>
+            <div className="ak-detail-stat">
+              <span className="ak-detail-stat-k">Sessions</span>
+              <span className="ak-detail-stat-v">{game.playCount}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="ak-detail-bottom">
+          <div>
+            <h1 className="ak-hero-title" style={{ marginBottom: 6 }}>
+              {game.title}
+            </h1>
+            {storeDetails?.developers?.length ? (
+              <span className="subtle" style={{ fontSize: 13 }}>
+                {storeDetails.developers.join(", ")}
+                {storeDetails.releaseDate ? ` · ${storeDetails.releaseDate}` : ""}
+              </span>
+            ) : null}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             {isLinked ? (
               <>
                 {running ? (
                   <button
                     type="button"
-                    className="btn ghost"
+                    className="ak-btn lg"
                     onClick={() => void onStop(game.id)}
                   >
                     ■ Stop
@@ -480,7 +513,7 @@ export default function GameDetail({
                 ) : (
                   <button
                     type="button"
-                    className="btn primary"
+                    className="ak-btn primary lg"
                     onClick={play}
                     disabled={launching}
                   >
@@ -489,14 +522,14 @@ export default function GameDetail({
                 )}
                 <button
                   type="button"
-                  className="btn ghost"
+                  className="ak-btn"
                   onClick={() => navigator.clipboard?.writeText(game.exePath)}
                 >
                   Copy path
                 </button>
                 <button
                   type="button"
-                  className="btn ghost"
+                  className="ak-btn"
                   onClick={() => void unlinkExe()}
                 >
                   Unlink .exe
@@ -506,22 +539,22 @@ export default function GameDetail({
               <>
                 <button
                   type="button"
-                  className="btn primary"
+                  className="ak-btn primary lg"
                   onClick={linkExe}
                 >
                   Link .exe to Play
                 </button>
-                <button type="button" className="btn ghost" onClick={() => setShowDownloads(true)}>
+                <button type="button" className="ak-btn" onClick={() => setShowDownloads(true)}>
                   Download options
                 </button>
               </>
             )}
-            <button type="button" className="btn ghost" onClick={() => void toggleFavorite()}>
+            <button type="button" className="ak-btn" onClick={() => void toggleFavorite()}>
               {game.favorite ? "★ Favorited" : "☆ Favorite"}
             </button>
             <button
               type="button"
-              className="btn ghost danger"
+              className="ak-btn ghost"
               onClick={() => void removeFromLibrary()}
             >
               Remove
@@ -530,95 +563,26 @@ export default function GameDetail({
         </div>
       </section>
 
-      <div className="detail-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "overview"}
-          className={`detail-tab ${tab === "overview" ? "active" : ""}`}
-          onClick={() => setTab("overview")}
-        >
-          Overview
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "achievements"}
-          className={`detail-tab ${tab === "achievements" ? "active" : ""}`}
-          onClick={() => setTab("achievements")}
-        >
-          Achievements
-          <span className="detail-tab-count">
-            {unlocked}/{achievements.length}
-          </span>
-        </button>
-        <span className="detail-tabs-note">
-          {formatPoints(
-            achievements.reduce(
-              (sum, item) => sum + (item.unlocked ? rarityOf(item.globalPercent).points : 0),
-              0
-            )
-          )}{" "}
-          pts earned
-        </span>
-      </div>
-
       <DownloadOptionsModal
         visible={showDownloads}
         appid={game.appid}
         title={game.title}
         coverUrl={storeDetails?.headerImage ?? game.coverUrl}
         onClose={() => setShowDownloads(false)}
+        onStarted={onOpenDownloads}
         notify={notify}
       />
 
-      <div className="detail-grid">
+      <div className="detail-grid" style={{ marginTop: 22 }}>
         <div className="detail-main">
-          {tab === "overview" && (
-            <>
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Collections</h2>
-                <p className="subtle">
-                  Group this game with others; collections become filters in your library.
-                </p>
-              </div>
-              <button type="button" className="btn ghost small" onClick={() => void addCollection()}>
-                + New collection
-              </button>
-            </div>
-            {collections.length === 0 ? (
-              <p className="subtle tiny">No collections yet — create one to group your games.</p>
-            ) : (
-              <div className="filter-chips wrap">
-                {collections.map((collection) => {
-                  const active = collection.gameIds.includes(game.id);
-                  return (
-                    <button
-                      key={collection.id}
-                      type="button"
-                      className={`chip${active ? " is-on" : ""}`}
-                      onClick={() => void toggleCollection(collection, active)}
-                    >
-                      {collection.name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
           {mediaItems.length > 0 && (
             <section className="panel media-panel">
               <div className="media-stage">
                 {activeMedia?.kind === "video" ? (
-                  <video
+                  <TrailerVideo
                     key={activeMedia.url}
                     src={activeMedia.url}
                     poster={activeMedia.thumb}
-                    controls
-                    playsInline
                     className="media-player"
                   />
                 ) : activeMedia ? (
@@ -695,10 +659,28 @@ export default function GameDetail({
             </section>
           )}
 
-            </>
-          )}
+          {storeDetails &&
+            (storeDetails.pcRequirements?.minimum ||
+              storeDetails.pcRequirements?.recommended) && (
+              <section className="panel">
+                <h2 className="panel-title">System requirements</h2>
+                <div className="req-grid">
+                  {storeDetails.pcRequirements.minimum && (
+                    <div className="req-box">
+                      <span className="req-label">Minimum</span>
+                      <p>{storeDetails.pcRequirements.minimum}</p>
+                    </div>
+                  )}
+                  {storeDetails.pcRequirements.recommended && (
+                    <div className="req-box">
+                      <span className="req-label">Recommended</span>
+                      <p>{storeDetails.pcRequirements.recommended}</p>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
 
-          {tab === "achievements" && (
           <section className="panel" id="achievements">
             <div className="panel-head">
               <div>
@@ -840,16 +822,166 @@ export default function GameDetail({
               </>
             )}
           </section>
-          )}
+
+          <section className="panel">
+            <div className="panel-head">
+              <div>
+                <h2>Collections</h2>
+                <p className="subtle">
+                  Group this game with others; collections become filters in your library.
+                </p>
+              </div>
+              <button type="button" className="ak-btn ghost sm" onClick={() => void addCollection()}>
+                + New collection
+              </button>
+            </div>
+            {collections.length === 0 ? (
+              <p className="subtle tiny">No collections yet — create one to group your games.</p>
+            ) : (
+              <div className="ak-chips">
+                {collections.map((collection) => {
+                  const active = collection.gameIds.includes(game.id);
+                  return (
+                    <button
+                      key={collection.id}
+                      type="button"
+                      className={`ak-chip${active ? " active" : ""}`}
+                      onClick={() => void toggleCollection(collection, active)}
+                    >
+                      {collection.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </div>
 
         <aside className="detail-side">
+          {storeDetails?.controllerSupport && (
+            <section className="panel side-card">
+              <div className="side-card-head">
+                <h3>Controller support</h3>
+              </div>
+              <div className="controller-badge">
+                <span
+                  className={`controller-dot ${
+                    storeDetails.controllerSupport === "full" ? "is-full" : "is-partial"
+                  }`}
+                />
+                <span>
+                  {storeDetails.controllerSupport === "full" ? "Full support" : "Partial support"}
+                </span>
+              </div>
+              <p className="subtle tiny" style={{ margin: "6px 0 0" }}>
+                {storeDetails.controllerSupport === "full"
+                  ? "Playable start-to-finish with an Xbox or PlayStation controller."
+                  : "Menus or launchers may still need a mouse."}
+              </p>
+            </section>
+          )}
+
+          {playtimes &&
+            (playtimes.main !== null ||
+              playtimes.mainPlus !== null ||
+              playtimes.completionist !== null) && (
+              <section className="panel side-card">
+                <div className="side-card-head">
+                  <h3>How long to beat</h3>
+                </div>
+                <div className="hltb-grid">
+                  <div className="hltb-cell">
+                    <span>Main Story</span>
+                    <strong>{formatHours(playtimes.main)}</strong>
+                  </div>
+                  <div className="hltb-cell">
+                    <span>Main + Sides</span>
+                    <strong>{formatHours(playtimes.mainPlus)}</strong>
+                  </div>
+                  <div className="hltb-cell">
+                    <span>Completionist</span>
+                    <strong>{formatHours(playtimes.completionist)}</strong>
+                  </div>
+                </div>
+              </section>
+            )}
+
+          {fps && (
+            <section className="panel side-card">
+              <div className="side-card-head">
+                <h3>Performance estimate</h3>
+              </div>
+              {(() => {
+                const scale = RESOLUTIONS.find((r) => r.key === resolution)?.scale ?? 1;
+                const estMin = Math.max(15, Math.round(fps.fpsMin * scale));
+                const estMax = Math.max(estMin + 5, Math.round(fps.fpsMax * scale));
+                const mid = (estMin + estMax) / 2;
+                const resVerdict =
+                  fps.device.gpuScore <= 22 && fps.demandScore > 40
+                    ? "Integrated GPU · Low only"
+                    : mid >= 90
+                      ? "Runs great (High/Ultra)"
+                      : mid >= 60
+                        ? "Smooth 60+ FPS (High)"
+                        : mid >= 45
+                          ? "Playable (Medium)"
+                          : mid >= 30
+                            ? "30+ FPS (Low)"
+                            : "Below target";
+                return (
+                  <>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
+                      <div style={{ fontSize: 24, fontWeight: 700, color: "#fff", lineHeight: 1 }}>
+                        {estMin}–{estMax} FPS
+                      </div>
+                      <span className={`ak-pill ${mid >= 60 ? "ak-pill--ok" : "ak-pill--red"}`}>
+                        {resVerdict}
+                      </span>
+                    </div>
+                    <div className="ak-chips" style={{ marginBottom: 8 }}>
+                      {RESOLUTIONS.map((r) => (
+                        <button
+                          key={r.key}
+                          type="button"
+                          className={`ak-chip ${resolution === r.key ? "active" : ""}`}
+                          style={{ height: 26, padding: "0 9px", fontSize: 11 }}
+                          onClick={() => setResolution(r.key)}
+                        >
+                          {r.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="subtle tiny" style={{ margin: "0 0 4px" }}>
+                      {fps.device.gpu} ·{" "}
+                      {fps.device.vramMb >= 1024
+                        ? `${Math.round(fps.device.vramMb / 1024)} GB VRAM`
+                        : `${fps.device.vramMb} MB VRAM`}{" "}
+                      · {fps.device.ramGb} GB RAM
+                    </p>
+                    <p className="subtle tiny" style={{ margin: 0, opacity: 0.8 }}>
+                      {fps.recommendedGpu
+                        ? `Spec-based estimate vs game's recommended ${fps.recommendedGpu}.`
+                        : fps.note}
+                    </p>
+                  </>
+                );
+              })()}
+            </section>
+          )}
+          {!fps && detecting && (
+            <section className="panel side-card">
+              <p className="subtle tiny" style={{ margin: 0 }}>Estimating performance for your PC…</p>
+            </section>
+          )}
+
           <section className="panel side-card detail-ach-card">
             <div className="side-card-head">
-              <h3>Achievements</h3>
-              <span className="rail-count">
-                {unlocked}/{achievements.length}
-              </span>
+              <h3>
+                Achievements
+                {achievements.length > 0 && (
+                  <span className="side-count"> {unlocked}/{achievements.length}</span>
+                )}
+              </h3>
             </div>
             <div className="rail-progress">
               <span style={{ width: `${progress}%` }} />
@@ -865,7 +997,7 @@ export default function GameDetail({
             )}
             {unlockedList.length > 0 && (
               <ul className="rail-list detail-ach-list">
-                {unlockedList.slice(0, 8).map((item) => (
+                {unlockedList.slice(0, 6).map((item) => (
                   <li key={item.id} className="is-unlocked">
                     <span className="rail-ach-icon">
                       <AchievementIcon
@@ -882,15 +1014,10 @@ export default function GameDetail({
                 ))}
               </ul>
             )}
-            {achievements.length > 0 && unlockedList.length === 0 && (
-              <p className="subtle tiny">
-                Nothing unlocked yet — the next trophy lands here.
-              </p>
-            )}
             <div className="side-card-actions">
               <button
                 type="button"
-                className="btn ghost small"
+                className="ak-btn ghost sm"
                 onClick={sync}
                 disabled={syncing || !game.appid}
               >
@@ -898,35 +1025,15 @@ export default function GameDetail({
               </button>
               <button
                 type="button"
-                className="btn ghost small"
-                onClick={() => setTab("achievements")}
+                className="ak-btn ghost sm"
+                onClick={() =>
+                  document.getElementById("achievements")?.scrollIntoView({ behavior: "smooth" })
+                }
               >
-                See all achievements
+                See all
               </button>
             </div>
           </section>
-
-          {storeDetails?.controllerSupport && (
-            <section className="panel side-card controller-card">
-              <h3>Controller support</h3>
-              <div className="pad-row">
-                <span className="pad-badge">XBOX</span>
-                <span className="pad-badge">PS</span>
-              </div>
-              <span
-                className={`support-chip ${
-                  storeDetails.controllerSupport === "full" ? "is-full" : "is-partial"
-                }`}
-              >
-                {storeDetails.controllerSupport === "full" ? "Full support" : "Partial support"}
-              </span>
-              <p className="subtle tiny">
-                {storeDetails.controllerSupport === "full"
-                  ? "Plays great with Xbox and PlayStation controllers."
-                  : "Menus or some actions may still need the keyboard and mouse."}
-              </p>
-            </section>
-          )}
 
           {storeDetails && (
             <section className="panel side-card">
@@ -962,117 +1069,6 @@ export default function GameDetail({
               )}
             </section>
           )}
-          {storeDetails &&
-            (storeDetails.pcRequirements?.minimum ||
-              storeDetails.pcRequirements?.recommended) && (
-              <section className="panel req-panel">
-                <div className="panel-head">
-                  <div>
-                    <h2>System requirements</h2>
-                    <p className="subtle">From the Steam store page.</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn ghost small"
-                    onClick={() => void detectFps()}
-                    disabled={detecting || !game.appid}
-                  >
-                    {detecting ? "Checking…" : "Estimate FPS"}
-                  </button>
-                </div>
-
-                <div className="req-grid">
-                  <div className="req-col">
-                    <h4>Minimum</h4>
-                    <p className="req-text">
-                      {storeDetails.pcRequirements.minimum || "Not listed."}
-                    </p>
-                  </div>
-                  <div className="req-col">
-                    <h4>Recommended</h4>
-                    <p className="req-text">
-                      {storeDetails.pcRequirements.recommended || "Not listed."}
-                    </p>
-                  </div>
-                </div>
-
-                {fps && (
-                  <div className="fps-card">
-                    <div className="fps-head">
-                      <div className="fps-score">
-                        <span className="fps-label">Estimated FPS</span>
-                        <strong className="fps-value">
-                          {Math.round((fps.fpsMin * RESOLUTIONS.find((r) => r.key === resolution)!.scale) / 5) * 5}
-                          –
-                          {Math.round((fps.fpsMax * RESOLUTIONS.find((r) => r.key === resolution)!.scale) / 5) * 5}
-                        </strong>
-                        <span className="fps-verdict">{fps.verdict}</span>
-                      </div>
-                      <div className="fps-res" role="group" aria-label="Resolution">
-                        {RESOLUTIONS.map((option) => (
-                          <button
-                            key={option.key}
-                            type="button"
-                            className={`fps-res-btn ${option.key === resolution ? "is-on" : ""}`}
-                            onClick={() => setResolution(option.key)}
-                          >
-                            {option.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <dl className="fps-specs">
-                      <div>
-                        <dt>GPU</dt>
-                        <dd>{fps.device.gpu}</dd>
-                      </div>
-                      <div>
-                        <dt>CPU</dt>
-                        <dd>{fps.device.cpu}</dd>
-                      </div>
-                      <div>
-                        <dt>Memory</dt>
-                        <dd>{fps.device.ramGb > 0 ? `${fps.device.ramGb} GB RAM` : "Unknown"}</dd>
-                      </div>
-                    </dl>
-                    <p className="subtle tiny">{fps.note}</p>
-                  </div>
-                )}
-              </section>
-            )}
-
-          {playtimes &&
-            (playtimes.main !== null ||
-              playtimes.mainPlus !== null ||
-              playtimes.completionist !== null) && (
-              <section className="panel hltb-panel">
-                <div className="panel-head">
-                  <div>
-                    <h2>How long to beat</h2>
-                    <p className="subtle">Community averages from HowLongToBeat.</p>
-                  </div>
-                </div>
-                <div className="hltb-grid">
-                  <div className="hltb-item">
-                    <b>Main Story</b>
-                    <strong>{formatHours(playtimes.main)}</strong>
-                    <span>Community average</span>
-                  </div>
-                  <div className="hltb-item">
-                    <b>Main + Sides</b>
-                    <strong>{formatHours(playtimes.mainPlus)}</strong>
-                    <span>Community average</span>
-                  </div>
-                  <div className="hltb-item">
-                    <b>Completionist</b>
-                    <strong>{formatHours(playtimes.completionist)}</strong>
-                    <span>Community average</span>
-                  </div>
-                </div>
-              </section>
-            )}
-
         </aside>
       </div>
     </div>

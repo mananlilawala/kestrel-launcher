@@ -1,24 +1,129 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import type { HomeCatalogue } from "../types";
+import type { CatalogueGame, Game, HomeCatalogue } from "../types";
 import { CatalogueImage } from "../components/CatalogueImage";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PauseIcon,
+  PlayIcon,
+} from "../components/Icons";
 
 interface HomeProps {
-  libraryGames: unknown[];
+  libraryGames: Game[];
   onOpenCatalogueGame: (appid: number) => void;
   onOpenLibraryGame: (id: number) => void;
-  onOpenDiscover: () => void;
+  onOpenDiscover: (tag?: string | null) => void;
   onChanged: () => void | Promise<void>;
   notify: (message: string) => void;
 }
 
-const SHELF_SIZE = 8;
 const SLIDE_MS = 7000;
+
+const QUICK_TAGS: { tag: string | null; label: string }[] = [
+  { tag: null, label: "All Games" },
+  { tag: "19", label: "Action" },
+  { tag: "122", label: "RPG" },
+  { tag: "492", label: "Indie" },
+  { tag: "21", label: "Adventure" },
+  { tag: "9", label: "Strategy" },
+  { tag: "1695", label: "Open World" },
+  { tag: "1667", label: "Horror" },
+  { tag: "1685", label: "Co-op" },
+];
 
 let homeCache: HomeCatalogue | null = null;
 let homeHeroIndexCache = 0;
+let homeGotdAppidCache: number | null = null;
 
-export default function Home({ onOpenCatalogueGame, onOpenDiscover, notify }: HomeProps) {
+function PosterShelf({
+  title,
+  subtitle,
+  items,
+  onOpen,
+  onBrowseAll,
+}: {
+  title: string;
+  subtitle: string;
+  items: CatalogueGame[];
+  onOpen: (appid: number) => void;
+  onBrowseAll: () => void;
+}) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+
+  if (items.length === 0) return null;
+
+  const scroll = (dir: -1 | 1) => {
+    trackRef.current?.scrollBy({ left: dir * 560, behavior: "smooth" });
+  };
+
+  return (
+    <section>
+      <div className="ak-section-head">
+        <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+          <h2>{title}</h2>
+          <p style={{ margin: 0 }}>{subtitle}</p>
+        </div>
+        <div className="ak-shelf-controls">
+          <button type="button" className="ak-link-btn" onClick={onBrowseAll}>
+            <span>See all</span>
+            <ChevronRightIcon size={14} />
+          </button>
+          <button
+            type="button"
+            className="ak-shelf-arrow"
+            onClick={() => scroll(-1)}
+            aria-label={`Scroll ${title} left`}
+          >
+            <ChevronLeftIcon size={14} />
+          </button>
+          <button
+            type="button"
+            className="ak-shelf-arrow"
+            onClick={() => scroll(1)}
+            aria-label={`Scroll ${title} right`}
+          >
+            <ChevronRightIcon size={14} />
+          </button>
+        </div>
+      </div>
+
+      <div ref={trackRef} className="ak-shelf-track">
+        {items.map((game) => (
+          <button
+            key={game.appid}
+            type="button"
+            className="ak-poster-card"
+            onClick={() => onOpen(game.appid)}
+          >
+            <div className="ak-poster-art">
+              <CatalogueImage
+                title={game.title}
+                appid={game.appid}
+                variant="poster"
+                sources={[game.headerImage, game.fallbackImage]}
+              />
+              <div className="ak-poster-hover">
+                <span className="ak-poster-hover-title">{game.title}</span>
+              </div>
+            </div>
+            <div className="ak-poster-footer">
+              <span className="ak-poster-title">{game.title}</span>
+            </div>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default function Home({
+  libraryGames,
+  onOpenCatalogueGame,
+  onOpenLibraryGame,
+  onOpenDiscover,
+  notify,
+}: HomeProps) {
   const [data, setData] = useState<HomeCatalogue | null>(homeCache);
   const [loading, setLoading] = useState(!homeCache);
   const [heroIndex, setHeroIndexState] = useState(homeHeroIndexCache);
@@ -48,8 +153,18 @@ export default function Home({ onOpenCatalogueGame, onOpenDiscover, notify }: Ho
     }
   }, [load]);
 
-  const featured = useMemo(() => data?.featured ?? [], [data]);
+  const featured = useMemo(() => (data?.featured ?? []).slice(0, 5), [data]);
   const hero = featured[heroIndex] ?? featured[0] ?? null;
+
+  const libraryByAppid = useMemo(() => {
+    const map = new Map<number, Game>();
+    for (const g of libraryGames) {
+      if (g.appid) map.set(g.appid, g);
+    }
+    return map;
+  }, [libraryGames]);
+
+  const heroOwned = hero ? libraryByAppid.get(hero.appid) ?? null : null;
 
   useEffect(() => {
     if (featured.length <= 1 || paused) return;
@@ -61,30 +176,33 @@ export default function Home({ onOpenCatalogueGame, onOpenDiscover, notify }: Ho
     return () => window.clearInterval(timer);
   }, [featured.length, heroIndex, paused, setHeroIndex]);
 
-  const shelf = useMemo(() => {
-    if (!data) return [];
-    const pool = data.hot.length ? data.hot : data.topRated;
-    const seen = new Set<number>();
-    const items = [...pool, ...data.topRated, ...data.newReleases].filter((game) => {
-      if (seen.has(game.appid)) return false;
-      seen.add(game.appid);
-      return true;
-    });
-    return items.slice(0, SHELF_SIZE);
-  }, [data]);
+  const trending = useMemo(() => (data?.hot ?? []).slice(0, 14), [data]);
+  const newReleases = useMemo(() => (data?.newReleases ?? []).slice(0, 14), [data]);
+  const topRated = useMemo(() => (data?.topRated ?? []).slice(0, 14), [data]);
+  const gameOfTheDay = useMemo(() => {
+    const pool = [...topRated, ...trending, ...newReleases];
+    if (pool.length === 0) return null;
+    if (homeGotdAppidCache !== null) {
+      const cached = pool.find((g) => g.appid === homeGotdAppidCache);
+      if (cached) return cached;
+    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    homeGotdAppidCache = pick.appid;
+    return pick;
+  }, [topRated, trending, newReleases]);
 
   return (
-    <div className="page home-page home-simple">
+    <div className="page ak-home">
       <section
-        className="showcase"
+        className="ak-hero ak-hero--bleed"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
-        <div className="showcase-media">
+        <div className="ak-hero-media">
           {featured.map((item, idx) => (
             <div
               key={item.appid}
-              className={`showcase-slide ${idx === heroIndex ? "is-active" : ""}`}
+              className={`ak-hero-slide ${idx === heroIndex ? "is-active" : ""}`}
               aria-hidden={idx === heroIndex ? undefined : true}
             >
               <CatalogueImage
@@ -96,86 +214,170 @@ export default function Home({ onOpenCatalogueGame, onOpenDiscover, notify }: Ho
             </div>
           ))}
         </div>
-        <div className="showcase-scrim" />
+        <div className="ak-hero-scrim" />
 
-        <div className="showcase-copy">
-          <span className="showcase-kicker">Spotlight</span>
-          <h1>{hero ? hero.title : "Your games, one launcher"}</h1>
-          {hero && (
+        <div className="ak-hero-content">
+          <div className="ak-hero-badges">
+            <span className="ak-pill ak-pill--red">
+              <span className="ak-tb-speed-dot" aria-hidden="true" />
+              SPOTLIGHT
+            </span>
+            {heroOwned && (
+              <span className="ak-pill ak-pill--ok">• In Library</span>
+            )}
+          </div>
+
+          <h1 className="ak-hero-title">
+            {hero ? hero.title : "Your games, one launcher"}
+          </h1>
+
+          <div className="ak-hero-meta">
+            <span>Featured in Kestrel Catalogue</span>
+          </div>
+
+          <div className="ak-hero-actions">
+            {hero && (
+              <button
+                type="button"
+                className="ak-btn primary lg"
+                onClick={() =>
+                  heroOwned
+                    ? onOpenLibraryGame(heroOwned.id)
+                    : onOpenCatalogueGame(hero.appid)
+                }
+              >
+                <PlayIcon size={14} />
+                <span>{heroOwned ? "Open in Library" : "View Game"}</span>
+              </button>
+            )}
             <button
               type="button"
-              className="btn primary"
-              onClick={() => onOpenCatalogueGame(hero.appid)}
+              className="ak-btn lg"
+              onClick={() => onOpenDiscover(null)}
             >
-              Open game page
+              Browse Catalogue
             </button>
-          )}
+          </div>
         </div>
 
         {featured.length > 1 && (
-          <div className="showcase-dots" role="tablist" aria-label="Featured games">
+          <div className="ak-hero-thumbs" role="tablist" aria-label="Featured games">
             {featured.map((item, idx) => (
               <button
                 key={item.appid}
                 type="button"
-                className={`showcase-dot ${idx === heroIndex ? "is-active" : ""}`}
+                className={`ak-hero-thumb ${idx === heroIndex ? "is-active" : ""}`}
                 onClick={() => setHeroIndex(idx)}
                 aria-label={item.title}
                 aria-selected={idx === heroIndex}
                 role="tab"
-              />
+                title={item.title}
+              >
+                <CatalogueImage
+                  title={item.title}
+                  appid={item.appid}
+                  variant="cover"
+                  sources={[item.headerImage, item.heroImage, item.fallbackImage]}
+                />
+              </button>
             ))}
+            <button
+              type="button"
+              className="ak-hero-pause"
+              onClick={() => setPaused((p) => !p)}
+              aria-label={paused ? "Resume carousel" : "Pause carousel"}
+              title={paused ? "Resume carousel" : "Pause carousel"}
+            >
+              {paused ? <PlayIcon size={13} /> : <PauseIcon size={13} />}
+            </button>
           </div>
         )}
       </section>
 
+      <div className="ak-chips" aria-label="Quick genre filters">
+        {QUICK_TAGS.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            className="ak-chip"
+            onClick={() => onOpenDiscover(item.tag)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
       {loading ? (
-        <div className="row-track">
-          {Array.from({ length: SHELF_SIZE }).map((_, idx) => (
+        <div className="ak-poster-grid">
+          {Array.from({ length: 6 }).map((_, idx) => (
             <div key={idx} className="cat-card cat-card--skeleton" />
           ))}
         </div>
-      ) : shelf.length === 0 ? (
+      ) : !data ||
+        (trending.length === 0 && newReleases.length === 0 && topRated.length === 0) ? (
         <div className="empty">
           <h2>Could not load catalogue</h2>
           <p className="subtle">Check your connection and try again.</p>
-          <button type="button" className="btn primary" onClick={() => void load()}>
+          <button type="button" className="ak-btn primary" onClick={() => void load()}>
             Retry
           </button>
         </div>
       ) : (
-        <section className="row-section">
-          <div className="row-head">
-            <div>
-              <h2>Popular right now</h2>
-              <p className="subtle tiny">A short shelf. The full catalogue is in Discover.</p>
-            </div>
-            <button type="button" className="btn ghost small" onClick={onOpenDiscover}>
-              Browse all
-            </button>
-          </div>
-          <div className="row-track">
-            {shelf.map((game) => (
-              <button
-                key={game.appid}
-                type="button"
-                className="cat-card"
-                title={game.title}
-                onClick={() => onOpenCatalogueGame(game.appid)}
-              >
-                <div className="cat-card-media">
-                  <CatalogueImage
-                    title={game.title}
-                    appid={game.appid}
-                    variant="poster"
-                    sources={[game.headerImage, game.fallbackImage]}
-                  />
-                </div>
-                <span className="cat-card-title">{game.title}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <>
+          <PosterShelf
+            title="Trending right now"
+            subtitle="Live most-played titles on Steam"
+            items={trending}
+            onOpen={onOpenCatalogueGame}
+            onBrowseAll={() => onOpenDiscover(null)}
+          />
+
+          {gameOfTheDay && (
+            <section className="ak-gotd">
+              <div className="ak-gotd-media">
+                <CatalogueImage
+                  title={gameOfTheDay.title}
+                  appid={gameOfTheDay.appid}
+                  variant="hero"
+                  sources={[
+                    gameOfTheDay.heroImage,
+                    gameOfTheDay.headerImage,
+                    gameOfTheDay.fallbackImage,
+                  ]}
+                />
+              </div>
+              <div className="ak-gotd-body">
+                <span className="ak-gotd-eyebrow">Game of the day</span>
+                <h2 className="ak-gotd-title">{gameOfTheDay.title}</h2>
+                <p className="subtle" style={{ margin: "0 0 8px", fontSize: 13 }}>
+                  Top-rated pick from the catalogue. Check trailers, system requirements, and download options.
+                </p>
+                <button
+                  type="button"
+                  className="ak-btn"
+                  onClick={() => onOpenCatalogueGame(gameOfTheDay.appid)}
+                >
+                  View game
+                </button>
+              </div>
+            </section>
+          )}
+
+          <PosterShelf
+            title="New releases"
+            subtitle="Freshly released on Steam"
+            items={newReleases}
+            onOpen={onOpenCatalogueGame}
+            onBrowseAll={() => onOpenDiscover(null)}
+          />
+          <PosterShelf
+            title="Top rated"
+            subtitle="Highest rated by players"
+            items={topRated}
+            onOpen={onOpenCatalogueGame}
+            onBrowseAll={() => onOpenDiscover(null)}
+          />
+        </>
       )}
     </div>
   );

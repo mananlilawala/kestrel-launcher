@@ -109,7 +109,7 @@ export default function FriendProfile({ userId, onBack, notify }: FriendProfileP
     );
   }
 
-  const accent = friend.accent || "#da70d6";
+  const accent = friend.accent || "#e11d2e";
 
   return (
     <div className="page friend-profile">

@@ -27,8 +27,8 @@ interface ProfilePageProps {
 }
 
 const ACCENTS = [
-  "#da70d6",
-  "#8b5cf6",
+  "#e11d2e",
+  "#ff3b4a",
   "#4d8df0",
   "#22d3ee",
   "#2fbf8f",
@@ -43,7 +43,7 @@ const ACCENTS = [
 
 const FRAMES: { key: string; label: string }[] = [
   { key: "none", label: "Plain" },
-  { key: "orchid", label: "Orchid" },
+  { key: "crimson", label: "Crimson" },
   { key: "gold", label: "Gold" },
   { key: "frost", label: "Frost" },
 ];

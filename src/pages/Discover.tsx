@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { CatalogueGame } from "../types";
 import { CatalogueImage } from "../components/CatalogueImage";
 
 interface DiscoverProps {
   initialQuery?: string;
+  initialTag?: string | null;
   onOpenCatalogueGame: (appid: number) => void;
   notify: (message: string) => void;
 }
@@ -40,17 +41,21 @@ const discoverCache: {
 
 export default function Discover({
   initialQuery,
+  initialTag,
   onOpenCatalogueGame,
   notify,
 }: DiscoverProps) {
   const effectiveInitial = initialQuery ?? discoverCache.query;
   const [query, setQuery] = useState(effectiveInitial);
-  const [activeTag, setActiveTag] = useState<string | null>(discoverCache.activeTag);
+  const [activeTag, setActiveTag] = useState<string | null>(
+    initialTag !== undefined ? initialTag : discoverCache.activeTag
+  );
   const [results, setResults] = useState<CatalogueGame[]>(discoverCache.results);
   const [hasMore, setHasMore] = useState(discoverCache.hasMore);
   const [nextStart, setNextStart] = useState(discoverCache.nextStart);
   const [loading, setLoading] = useState(!discoverCache.loaded);
   const [loadingMore, setLoadingMore] = useState(false);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const loadPage = useCallback(
     async (term: string, tag: string | null, start: number, append: boolean) => {
@@ -93,6 +98,12 @@ export default function Discover({
   }, [initialQuery]);
 
   useEffect(() => {
+    if (initialTag !== undefined) {
+      setActiveTag(initialTag);
+    }
+  }, [initialTag]);
+
+  useEffect(() => {
     if (
       discoverCache.loaded &&
       query === discoverCache.query &&
@@ -108,93 +119,120 @@ export default function Discover({
     return () => window.clearTimeout(timer);
   }, [query, activeTag, loadPage]);
 
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || !hasMore || loading || loadingMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void loadPage(query, activeTag, nextStart, true);
+        }
+      },
+      { rootMargin: "320px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, loadPage, query, activeTag, nextStart]);
+
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>Discover</h1>
-          <p className="subtle">
-            Browse the full catalogue, inspect achievements, and link games downloaded from anywhere.
-          </p>
+      <header className="ak-lib-head">
+        <div className="ak-lib-title-row">
+          <h1>Browse</h1>
+          {!loading && results.length > 0 && (
+            <span className="ak-pill">{results.length} games</span>
+          )}
         </div>
-        {!loading && results.length > 0 && (
-          <span className="pill">{results.length} games loaded</span>
-        )}
+        <div className="ak-lib-search" style={{ minWidth: 280 }}>
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Filter by title…"
+            aria-label="Search games"
+          />
+        </div>
       </header>
 
-      <div className="discover-controls">
-        <input
-          type="search"
-          className="discover-search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search any game (e.g. Elden Ring, Hollow Knight, Cyberpunk)…"
-          aria-label="Search games"
-        />
+      <div className="ak-browse-layout">
+        <aside className="ak-filter-rail" aria-label="Browse filters">
+          <div className="ak-filter-group">
+            <span className="ak-filter-title">Genre</span>
+            {GENRE_TAGS.map((item) => {
+              const isSelected = activeTag === item.tag;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  className={`ak-filter-option ${isSelected ? "active" : ""}`}
+                  onClick={() => setActiveTag(item.tag)}
+                >
+                  <span className="ak-filter-check" aria-hidden="true">
+                    {isSelected && (
+                      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M2.5 6.5l2.5 2.5 4.5-5" />
+                      </svg>
+                    )}
+                  </span>
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
 
-        <div className="chips">
-          {GENRE_TAGS.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              className={`chip ${activeTag === item.tag ? "active" : ""}`}
-              onClick={() => setActiveTag(item.tag)}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div>
+          {loading ? (
+            <div className="ak-poster-grid">
+              {Array.from({ length: 18 }).map((_, idx) => (
+                <div key={idx} className="cat-card cat-card--skeleton" />
+              ))}
+            </div>
+          ) : results.length === 0 ? (
+            <div className="empty">
+              <h2>No games found</h2>
+              <p className="subtle">Try a different search term or clear the genre filter.</p>
+            </div>
+          ) : (
+            <>
+              <div className="ak-poster-grid">
+                {results.map((game) => (
+                  <button
+                    key={game.appid}
+                    type="button"
+                    className="ak-poster-card"
+                    title={game.title}
+                    onClick={() => onOpenCatalogueGame(game.appid)}
+                  >
+                    <div className="ak-poster-art">
+                      <CatalogueImage
+                        title={game.title}
+                        appid={game.appid}
+                        variant="poster"
+                        sources={[game.headerImage, game.fallbackImage]}
+                      />
+                      <div className="ak-poster-hover">
+                        <span className="ak-poster-hover-title">{game.title}</span>
+                      </div>
+                    </div>
+                    <div className="ak-poster-footer">
+                      <span className="ak-poster-title">{game.title}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {hasMore && (
+                <div ref={loadMoreRef} className="discover-more">
+                  <span className="subtle tiny">
+                    {loadingMore ? "Loading more games…" : "Scroll for more"}
+                  </span>
+                </div>
+              )}
+            </>
+          )}
         </div>
       </div>
-
-      {loading ? (
-        <div className="catalogue-grid">
-          {Array.from({ length: 20 }).map((_, idx) => (
-            <div key={idx} className="cat-card cat-card--skeleton" />
-          ))}
-        </div>
-      ) : results.length === 0 ? (
-        <div className="empty">
-          <h2>No games found</h2>
-          <p className="subtle">Try a different search term or clear the genre filter.</p>
-        </div>
-      ) : (
-        <>
-          <div className="catalogue-grid">
-            {results.map((game) => (
-              <button
-                key={game.appid}
-                type="button"
-                className="cat-card"
-                title={game.title}
-                onClick={() => onOpenCatalogueGame(game.appid)}
-              >
-                <div className="cat-card-media">
-                  <CatalogueImage
-                    title={game.title}
-                    appid={game.appid}
-                    variant="poster"
-                    sources={[game.headerImage, game.fallbackImage]}
-                  />
-                </div>
-                <span className="cat-card-title">{game.title}</span>
-              </button>
-            ))}
-          </div>
-
-          {hasMore && (
-            <div className="discover-more">
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => void loadPage(query, activeTag, nextStart, true)}
-                disabled={loadingMore}
-              >
-                {loadingMore ? "Loading more…" : "Load more games"}
-              </button>
-            </div>
-          )}
-        </>
-      )}
     </div>
   );
 }

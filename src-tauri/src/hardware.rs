@@ -37,11 +37,15 @@ const GPU_TABLE: &[(&str, i64)] = &[
     ("5060 TI", 82),
     ("5060", 78),
     ("4090", 95),
+    ("4080 SUPER", 92),
     ("4080", 90),
+    ("4070 TI SUPER", 88),
     ("4070 TI", 86),
+    ("4070 SUPER", 85),
     ("4070", 82),
     ("4060 TI", 76),
     ("4060", 70),
+    ("3090 TI", 90),
     ("3090", 88),
     ("3080 TI", 86),
     ("3080", 82),
@@ -50,11 +54,16 @@ const GPU_TABLE: &[(&str, i64)] = &[
     ("3060 TI", 68),
     ("3060", 61),
     ("2080 TI", 76),
+    ("2080 SUPER", 74),
     ("2080", 71),
+    ("2070 SUPER", 68),
     ("2070", 64),
+    ("2060 SUPER", 61),
     ("2060", 57),
     ("1660 TI", 55),
+    ("1660 SUPER", 54),
     ("1660", 52),
+    ("1650 SUPER", 48),
     ("1650", 43),
     ("1630", 35),
     ("1080 TI", 70),
@@ -118,12 +127,24 @@ const GPU_TABLE: &[(&str, i64)] = &[
 
 pub fn gpu_score(name: &str) -> i64 {
     let upper = name.to_uppercase();
+    let is_mobile =
+        upper.contains("LAPTOP") || upper.contains("MOBILE") || upper.contains("MAX-Q");
     for (needle, score) in GPU_TABLE {
         if upper.contains(needle) {
-            return *score;
+            return if is_mobile { (*score * 90) / 100 } else { *score };
         }
     }
     20
+}
+
+fn find_recommended_ram_gb(text: &str) -> Option<i64> {
+    let upper = text.to_uppercase();
+    for gb in [64, 32, 24, 16, 12, 8, 4] {
+        if upper.contains(&format!("{gb} GB")) || upper.contains(&format!("{gb}GB")) {
+            return Some(gb);
+        }
+    }
+    None
 }
 
 fn find_gpu_name(text: &str) -> Option<String> {
@@ -169,7 +190,10 @@ const DETECT_SCRIPT: &str = "$ErrorActionPreference='SilentlyContinue';\
 $cs=Get-CimInstance Win32_ComputerSystem;\
 $cpu=Get-CimInstance Win32_Processor|Select-Object -First 1;\
 $gpu=Get-CimInstance Win32_VideoController|Where-Object {$_.Name -notmatch 'Microsoft Basic|Remote|Parsec'} | Sort-Object AdapterRAM -Descending | Select-Object -First 1;\
-@{cpu=[string]$cpu.Name;cores=[int]$cpu.NumberOfLogicalProcessors;gpu=[string]$gpu.Name;vram=[int]($gpu.AdapterRAM/1MB);ram=[int]($cs.TotalPhysicalMemory/1GB)}|ConvertTo-Json -Compress";
+$vram=[int]($gpu.AdapterRAM/1MB);\
+$regVram=(Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' | Where-Object { $_.DriverDesc -eq $gpu.Name -and $_.'HardwareInformation.qwMemorySize' } | Select-Object -First 1).'HardwareInformation.qwMemorySize';\
+if($regVram -gt 0){$vram=[int]([uint64]$regVram/1MB)};\
+@{cpu=[string]$cpu.Name;cores=[int]$cpu.NumberOfLogicalProcessors;gpu=[string]$gpu.Name;vram=$vram;ram=[int]([math]::Round($cs.TotalPhysicalMemory/1GB))}|ConvertTo-Json -Compress";
 
 pub fn detect() -> Result<HardwareInfo, String> {
     let raw = run_powershell(DETECT_SCRIPT)
@@ -215,6 +239,7 @@ pub fn estimate(
     let device = detect()?;
 
     let recommended_gpu = recommended.and_then(find_gpu_name);
+    let recommended_ram = recommended.and_then(find_recommended_ram_gb);
     let demand_score = recommended_gpu
         .as_deref()
         .map(gpu_score)
@@ -226,6 +251,11 @@ pub fn estimate(
     let mut ratio = (device.gpu_score + 14) as f32 / (demand_score + 14) as f32;
     if device.gpu_score <= 22 {
         ratio *= 0.55;
+    }
+    if let Some(req_ram) = recommended_ram {
+        if device.ram_gb > 0 && device.ram_gb < req_ram {
+            ratio *= 0.85;
+        }
     }
     let base = (60.0 * ratio.powf(0.85)).clamp(12.0, 240.0);
 
@@ -240,8 +270,23 @@ pub fn estimate(
     } else if ratio >= 0.55 {
         "Low settings recommended".to_string()
     } else {
-        "Below the recommended hardware".to_string()
+        "Below recommended hardware".to_string()
     };
+
+    let target_label = match (&recommended_gpu, release_year) {
+        (Some(gpu), _) => format!("the game's recommended {gpu}"),
+        (None, Some(yr)) => format!("typical {yr} system requirements"),
+        (None, None) => "baseline PC requirements".to_string(),
+    };
+    let vram_str = if device.vram_mb >= 1024 {
+        format!("{} GB VRAM", (device.vram_mb as f32 / 1024.0).round() as i64)
+    } else {
+        format!("{} MB VRAM", device.vram_mb)
+    };
+    let note = format!(
+        "1080p estimate comparing your {} ({}, {} GB RAM) against {}.",
+        device.gpu, vram_str, device.ram_gb, target_label
+    );
 
     Ok(FpsEstimate {
         recommended_gpu,
@@ -251,7 +296,6 @@ pub fn estimate(
         fps_max: (base * 1.25).round() as i64,
         verdict,
         device,
-        note: "Rough estimate at 1080p from your graphics card, not a benchmark."
-            .to_string(),
+        note,
     })
 }

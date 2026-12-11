@@ -1,0 +1,2092 @@
+/* ==========================================================================
+   KESTREL × ANKER LAUNCHER REDESIGN — RED, BLACK & WHITE
+   ========================================================================== */
+
+:root {
+  --bg: #070709;
+  --bg-deep: #040406;
+  --sidebar-bg: #0a0a0d;
+  --panel: #101014;
+  --panel-2: #17171d;
+  --panel-3: #1e1e26;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --line-soft: rgba(255, 255, 255, 0.05);
+  --text: #f5f5f7;
+  --muted: rgba(245, 245, 247, 0.56);
+  --muted-2: rgba(245, 245, 247, 0.36);
+
+  --accent: #e11d2e;
+  --accent-hover: #ff3344;
+  --accent-soft: rgba(225, 29, 46, 0.14);
+  --accent-line: rgba(225, 29, 46, 0.48);
+
+  --ok: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+
+  --radius-xl: 16px;
+  --radius-lg: 12px;
+  --radius-md: 9px;
+  --radius-sm: 6px;
+  --font-mono: ui-monospace, "JetBrains Mono", "Cascadia Code", monospace;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-shell {
+  background: var(--bg);
+}
+
+.main {
+  background: var(--bg);
+  padding: 22px 28px 48px;
+}
+
+.page {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+/* ==========================================================================
+   TOP BAR (ANKER-STYLE FRAMELESS CHROME + CTRL K SEARCH)
+   ========================================================================== */
+
+.ak-titlebar {
+  height: 48px;
+  display: grid;
+  grid-template-columns: 1fr minmax(260px, 460px) 1fr;
+  align-items: center;
+  padding: 0 10px 0 14px;
+  background: var(--sidebar-bg);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+  gap: 12px;
+}
+
+.ak-tb-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+}
+
+.ak-tb-history {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ak-tb-iconbtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ak-tb-iconbtn:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+.ak-tb-iconbtn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.ak-tb-drag {
+  flex: 1;
+  height: 100%;
+}
+
+.ak-tb-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 11px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ak-tb-search:focus-within {
+  border-color: var(--accent-line);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ak-tb-search input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.ak-tb-search input::placeholder {
+  color: var(--muted-2);
+}
+
+.ak-kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.ak-tb-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 100%;
+}
+
+.ak-tb-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ak-tb-speed:hover {
+  background: rgba(225, 29, 46, 0.24);
+}
+
+.ak-tb-speed-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-hover);
+  box-shadow: 0 0 8px var(--accent-hover);
+}
+
+.ak-win-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.ak-win-btn {
+  width: 32px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.ak-win-btn:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ak-win-btn--close:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ==========================================================================
+   LEFT SIDEBAR (ANKER LAUNCHER RAIL)
+   ========================================================================== */
+
+.ak-sidebar {
+  width: 228px;
+  min-width: 228px;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 10px 12px;
+  gap: 14px;
+  overflow: hidden;
+}
+
+.ak-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px;
+}
+
+.ak-brand-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ak-brand-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ak-brand-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ak-brand-word {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.ak-brand-word span {
+  color: var(--accent-hover);
+}
+
+.ak-brand-ver {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted-2);
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.ak-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ak-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ak-nav-item:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.ak-nav-item.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ak-nav-item.active svg {
+  color: var(--accent-hover);
+}
+
+.ak-nav-badge {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.ak-sidebar-section {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.ak-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+.ak-sidebar-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.ak-sidebar-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.ak-sidebar-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted-2);
+}
+
+.ak-sidebar-filter input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.ak-sidebar-filter input::placeholder {
+  color: var(--muted-2);
+}
+
+.ak-installed-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 2px;
+}
+
+.ak-installed-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.ak-installed-item:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.ak-installed-item.active {
+  background: var(--panel-2);
+  border-color: var(--line-strong);
+  color: #fff;
+}
+
+.ak-installed-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.ak-installed-thumb img,
+.ak-installed-thumb .cat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ak-installed-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ak-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ak-status-dot.ready {
+  background: var(--ok);
+}
+
+.ak-status-dot.running {
+  background: var(--accent-hover);
+  box-shadow: 0 0 8px var(--accent-hover);
+}
+
+.ak-status-dot.unlinked {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Bottom User Card */
+.ak-user-wrap {
+  position: relative;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.ak-user-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.ak-user-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ak-user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ak-user-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ak-user-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent-hover);
+}
+
+.ak-user-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.ak-user-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.ak-user-btn:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ak-user-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ak-user-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ak-user-menu button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ak-user-menu button.danger {
+  color: var(--accent-hover);
+}
+
+.ak-user-menu-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 3px 4px;
+}
+
+/* ==========================================================================
+   SHARED BUTTONS, PILLS & HEADERS
+   ========================================================================== */
+
+.ak-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.ak-btn:hover:not(:disabled) {
+  background: var(--panel-3);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.ak-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ak-btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+
+.ak-btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.ak-btn.ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.ak-btn.ghost:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.ak-btn.sm {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.ak-btn.lg {
+  height: 42px;
+  padding: 0 22px;
+  font-size: 14px;
+}
+
+.ak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.ak-pill--red {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: #fff;
+}
+
+.ak-pill--ok {
+  background: var(--ok-soft);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: #86efac;
+}
+
+.ak-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.ak-section-head h2 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--text);
+}
+
+.ak-section-head p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.ak-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 2px;
+  transition: color 0.15s ease;
+}
+
+.ak-link-btn:hover {
+  color: var(--accent-hover);
+}
+
+/* ==========================================================================
+   ANKER HOME: HERO + QUICK CHIPS + 2:3 PORTRAIT GRIDS
+   ========================================================================== */
+
+.ak-home {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.ak-hero {
+  position: relative;
+  min-height: 390px;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  display: flex;
+  align-items: flex-end;
+  padding: 32px;
+}
+
+.ak-hero-media {
+  position: absolute;
+  inset: 0;
+}
+
+.ak-hero-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.55s ease;
+}
+
+.ak-hero-slide.is-active {
+  opacity: 1;
+}
+
+.ak-hero-slide img,
+.ak-hero-slide .cat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ak-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(7, 7, 9, 0.94) 0%, rgba(7, 7, 9, 0.72) 46%, rgba(7, 7, 9, 0.18) 100%),
+    linear-gradient(180deg, rgba(7, 7, 9, 0.1) 0%, rgba(7, 7, 9, 0.9) 100%);
+}
+
+.ak-hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ak-hero-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ak-hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 3.2vw, 42px);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.028em;
+  margin: 0;
+  color: #fff;
+}
+
+.ak-hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ak-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.ak-hero-thumbs {
+  position: relative;
+  z-index: 2;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ak-hero-thumb {
+  width: 78px;
+  height: 46px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: var(--panel);
+  padding: 0;
+  cursor: pointer;
+  opacity: 0.68;
+  transition: opacity 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.ak-hero-thumb:hover {
+  opacity: 0.95;
+  transform: translateY(-2px);
+}
+
+.ak-hero-thumb.is-active {
+  opacity: 1;
+  border-color: var(--accent-hover);
+  box-shadow: 0 0 0 2px rgba(225, 29, 46, 0.35);
+}
+
+.ak-hero-thumb img,
+.ak-hero-thumb .cat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ak-hero-pause {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: rgba(10, 10, 13, 0.78);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ak-hero-pause:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Quick Filter Chips */
+.ak-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ak-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ak-chip:hover {
+  background: var(--panel-2);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.ak-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 6-Column 2:3 Portrait Poster Grid (Anker Signature) */
+.ak-poster-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1320px) {
+  .ak-poster-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1060px) {
+  .ak-poster-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .ak-poster-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ak-poster-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.ak-poster-art {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  transition: border-color 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ak-poster-art .cat-img-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ak-poster-card:hover .ak-poster-art {
+  border-color: var(--accent-line);
+  transform: translateY(-3px);
+}
+
+.ak-poster-art img,
+.ak-poster-art .cat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ak-poster-card:hover .ak-poster-art img {
+  transform: scale(1.04);
+}
+
+.ak-poster-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.ak-poster-card:hover .ak-poster-badge {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.ak-poster-hover {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 7, 9, 0) 40%, rgba(7, 7, 9, 0.94) 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 12px;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.ak-poster-card:hover .ak-poster-hover {
+  opacity: 1;
+}
+
+.ak-poster-genre {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-hover);
+}
+
+.ak-poster-hover-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+
+.ak-poster-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 2px;
+}
+
+.ak-poster-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ak-poster-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   ANKER LIBRARY: JUMP BACK IN BENTO + GAME CARDS
+   ========================================================================== */
+
+.ak-lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.ak-lib-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ak-lib-title-row h1 {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+
+.ak-lib-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ak-bento {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr 1fr;
+  grid-template-rows: repeat(2, 138px);
+  gap: 12px;
+  margin-bottom: 26px;
+}
+
+@media (max-width: 1020px) {
+  .ak-bento {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto;
+  }
+}
+
+.ak-bento-card {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 14px;
+  text-align: left;
+  transition: border-color 0.18s ease, transform 0.2s ease;
+}
+
+.ak-bento-card:hover {
+  border-color: var(--accent-line);
+  transform: translateY(-2px);
+}
+
+.ak-bento-card.is-lead {
+  grid-row: span 2;
+  padding: 20px;
+}
+
+.ak-bento-bg {
+  position: absolute;
+  inset: 0;
+}
+
+.ak-bento-bg img,
+.ak-bento-bg .cat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  transition: transform 0.3s ease, opacity 0.2s ease;
+}
+
+.ak-bento-card:hover .ak-bento-bg img {
+  transform: scale(1.04);
+  opacity: 0.85;
+}
+
+.ak-bento-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 7, 9, 0.18) 0%, rgba(7, 7, 9, 0.94) 100%);
+}
+
+.ak-bento-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ak-bento-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ak-bento-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  margin: 0;
+}
+
+.ak-bento-card.is-lead .ak-bento-name {
+  font-size: 22px;
+}
+
+.ak-bento-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.ak-bento-play {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.ak-bento-play:hover {
+  background: var(--accent-hover);
+  transform: scale(1.06);
+}
+
+.ak-lib-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.ak-lib-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  min-width: 220px;
+}
+
+.ak-lib-search input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 12.5px;
+  width: 100%;
+}
+
+/* ==========================================================================
+   ANKER DOWNLOADS: 2-COLUMN TELEMETRY + 3-STAGE PROGRESS
+   ========================================================================== */
+
+.ak-dl-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) 330px;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 1020px) {
+  .ak-dl-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ak-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+}
+
+.ak-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ak-panel-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text);
+}
+
+.ak-dl-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ak-dl-card-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ak-dl-thumb {
+  width: 64px;
+  height: 44px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.ak-dl-stages {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.ak-dl-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ak-dl-stage-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ak-dl-stage.is-active .ak-dl-stage-label {
+  color: #fff;
+}
+
+.ak-dl-stage.is-done .ak-dl-stage-label {
+  color: #86efac;
+}
+
+.ak-dl-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.ak-dl-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.ak-dl-stage.is-done .ak-dl-bar > span {
+  background: var(--ok);
+}
+
+.ak-sparkline {
+  width: 100%;
+  height: 54px;
+  display: block;
+}
+
+.ak-storage-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  display: flex;
+  margin: 10px 0 8px;
+}
+
+.ak-storage-used {
+  background: var(--accent);
+}
+
+.ak-storage-queued {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* ==========================================================================
+   ANKER GAME DETAIL & CATALOGUE HERO
+   ========================================================================== */
+
+.ak-detail-hero {
+  position: relative;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 28px;
+  min-height: 290px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.ak-detail-hero-bg {
+  position: absolute;
+  inset: 0;
+}
+
+.ak-detail-hero-bg img,
+.ak-detail-hero-bg .cat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.92;
+}
+
+.ak-detail-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(7, 7, 9, 0.86) 0%, rgba(7, 7, 9, 0.42) 52%, rgba(7, 7, 9, 0.18) 100%),
+    linear-gradient(180deg, rgba(7, 7, 9, 0.14) 0%, rgba(7, 7, 9, 0.88) 100%);
+}
+
+.ak-detail-top,
+.ak-detail-bottom {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ak-detail-stats {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.ak-detail-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ak-detail-stat-k {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ak-detail-stat-v {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.ak-tabs {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
+  margin: 18px 0 20px;
+}
+
+.ak-tab {
+  position: relative;
+  padding: 10px 2px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.ak-tab:hover {
+  color: var(--text);
+}
+
+.ak-tab.active {
+  color: #fff;
+}
+
+.ak-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+/* ==========================================================================
+   GLOBAL POLISH FOR LEGACY PANELS, MODALS & FORMS
+   ========================================================================== */
+
+.panel,
+.card,
+.modal-card,
+.auth-card,
+.settings-card,
+.profile-card {
+  background: var(--panel);
+  border-color: var(--line);
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+/* ==========================================================================
+   UNIFIED ANKER POLISH FOR GAMECARD, PROFILE, FRIENDS, MESSAGES, SETTINGS & BP
+   ========================================================================== */
+
+.game-card {
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.game-card:hover {
+  border-color: var(--accent-line);
+}
+
+.game-poster {
+  border-radius: 10px 10px 0 0;
+}
+
+.gbadge {
+  backdrop-filter: blur(8px);
+  background: rgba(10, 10, 13, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.gbadge--playing {
+  background: rgba(225, 29, 46, 0.9);
+  border-color: rgba(255, 59, 74, 0.6);
+  color: #fff;
+}
+
+.gbadge--ready {
+  background: rgba(10, 10, 13, 0.84);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #86efac;
+}
+
+.page-head h1,
+.profile-name-row h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.pill {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.discover-search {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+}
+
+.discover-search:focus {
+  border-color: var(--accent-line);
+}
+
+.bp-root {
+  background: var(--bg);
+}
+
+.bp-tile {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.bp-tile.is-active,
+.bp-tile:hover {
+  border-color: var(--accent-hover);
+  box-shadow: 0 0 0 2px rgba(225, 29, 46, 0.35);
+}
+
+.auth-shell {
+  background: var(--bg);
+}
+
+.auth-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+}
+
+.toast {
+  background: var(--panel-2);
+  border: 1px solid var(--accent-line);
+  color: #fff;
+  border-radius: 10px;
+}
+
+/* ==========================================================================
+   DETAIL PAGE SIDEBAR & MEDIA STAGE OPTIMIZATION
+   ========================================================================== */
+
+.detail-grid {
+  grid-template-columns: minmax(0, 1fr) 360px !important;
+  gap: 22px;
+}
+
+@media (max-width: 1080px) {
+  .detail-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.media-stage {
+  aspect-ratio: 16 / 9;
+  background: #050507;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.media-player {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #050507;
+}
+
+.side-ach-list {
+  gap: 10px;
+}
+
+.side-ach-row {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--line-soft);
+}
+
+.side-ach-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.side-ach-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hltb-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.hltb-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--line-soft);
+}
+
+.hltb-cell span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.hltb-cell strong {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.detail-side .side-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.detail-side .side-card-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   SKELETON LOADING BUFFER & SPINNER
+   ========================================================================== */
+
+@keyframes ak-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes ak-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ak-skel {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(255, 255, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: ak-shimmer 1.4s ease-in-out infinite;
+}
+
+.ak-skel-spinner-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ak-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-top-color: var(--accent-hover);
+  animation: ak-spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+.about-html img,
+.about-html video {
+  width: auto !important;
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+/* ==========================================================================
+   ANKER V2 POLISH: SEAMLESS HERO, SHELF CAROUSELS, GOTD, BROWSE RAIL & LIB
+   ========================================================================== */
+
+/* Seamless full-bleed heroes (Home & Game Detail) */
+.ak-hero--bleed {
+  margin: -22px -28px 0;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid var(--line-soft);
+  min-height: 410px;
+  padding: 36px 36px 34px;
+}
+
+.ak-hero--bleed .ak-hero-scrim {
+  background:
+    linear-gradient(90deg, rgba(7, 7, 9, 0.96) 0%, rgba(7, 7, 9, 0.72) 42%, rgba(7, 7, 9, 0.08) 100%),
+    linear-gradient(180deg, rgba(7, 7, 9, 0.15) 0%, rgba(7, 7, 9, 0.45) 65%, #070709 100%);
+}
+
+.ak-detail-hero--bleed {
+  margin: -22px -28px 0;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid var(--line-soft);
+  padding: 26px 36px 28px;
+  min-height: 330px;
+}
+
+.ak-detail-hero--bleed .ak-detail-hero-scrim {
+  background:
+    linear-gradient(90deg, rgba(7, 7, 9, 0.88) 0%, rgba(7, 7, 9, 0.36) 50%, rgba(7, 7, 9, 0.14) 100%),
+    linear-gradient(180deg, rgba(7, 7, 9, 0.18) 0%, rgba(7, 7, 9, 0.52) 62%, #070709 100%);
+}
+
+/* Horizontal scrollable 2:3 poster shelf */
+.ak-shelf-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ak-shelf-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.ak-shelf-arrow:hover {
+  background: var(--panel-2);
+  color: #fff;
+  border-color: var(--line-strong);
+}
+
+.ak-shelf-track {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-bottom: 6px;
+  scrollbar-width: none;
+}
+
+.ak-shelf-track::-webkit-scrollbar {
+  display: none;
+}
+
+.ak-shelf-track .ak-poster-card {
+  flex: 0 0 168px;
+  width: 168px;
+  min-width: 168px;
+  scroll-snap-align: start;
+}
+
+/* Game of the Day split showcase */
+.ak-gotd {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  min-height: 250px;
+}
+
+@media (max-width: 900px) {
+  .ak-gotd {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ak-gotd-media {
+  position: relative;
+  min-height: 220px;
+  overflow: hidden;
+}
+
+.ak-gotd-media .cat-img-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ak-gotd-media img,
+.ak-gotd-media .cat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ak-gotd-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(16, 16, 20, 0) 55%, var(--panel) 100%);
+}
+
+.ak-gotd-body {
+  padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ak-gotd-eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-hover);
+}
+
+.ak-gotd-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: #fff;
+}
+
+/* Browse (Discover) Left Filter Sidebar + Main Grid */
+.ak-browse-layout {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 920px) {
+  .ak-browse-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ak-filter-rail {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.ak-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ak-filter-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+  margin-bottom: 4px;
+  padding: 0 6px;
+}
+
+.ak-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.ak-filter-option:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ak-filter-option.active {
+  background: var(--accent-soft);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ak-filter-check {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ak-filter-option.active .ak-filter-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Library Collection Cards */
+.ak-collections-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.ak-collection-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.ak-collection-card:hover {
+  background: var(--panel-2);
+  border-color: var(--line-strong);
+  transform: translateY(-2px);
+}
+
+.ak-collection-card.active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.ak-collection-thumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 54px;
+}
+
+.ak-collection-mini {
+  width: 36px;
+  height: 54px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.ak-collection-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  color: var(--muted);
+  cursor: pointer;
+  min-height: 112px;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.ak-collection-add:hover {
+  border-color: var(--accent-line);
+  color: #fff;
+  background: rgba(225, 29, 46, 0.06);
+}

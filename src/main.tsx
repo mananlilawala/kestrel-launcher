@@ -4,6 +4,7 @@ import App from "./App";
 import { SocialProvider } from "./SocialProvider";
 import "./styles.css";
 import "./theme.css";
+import "./redesign.css";
 
 function AchievementToastView() {
   const params = new URLSearchParams(window.location.search);

@@ -388,21 +388,166 @@ async fn fetch_search_results(
     })
 }
 
+async fn fetch_trending_games(limit: usize) -> Result<Vec<CatalogueGame>, String> {
+    let res = client()
+        .get("https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/")
+        .send()
+        .await
+        .map_err(|e| format!("Steam Charts failed: {e}"))?;
+
+    if !res.status().is_success() {
+        return Err(format!("Steam Charts HTTP {}", res.status().as_u16()));
+    }
+
+    let json: serde_json::Value = res
+        .json()
+        .await
+        .map_err(|_| "Unexpected Steam Charts JSON".to_string())?;
+
+    let ranks = json
+        .pointer("/response/ranks")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    let mut seen = HashSet::new();
+    let appids: Vec<i64> = ranks
+        .iter()
+        .filter_map(|r| r.get("appid").and_then(|v| v.as_i64()))
+        .filter(|id| seen.insert(*id))
+        .take(40)
+        .collect();
+
+    if appids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let store_map = fetch_store_items_batch(&appids).await;
+    let mut items = Vec::new();
+    for appid in appids {
+        let Some(info) = store_map.get(&appid) else {
+            continue;
+        };
+        if info.item_type != 0 {
+            continue;
+        }
+        let Some(title) = info.name.clone().filter(|s| !s.is_empty() && !is_likely_non_game(s)) else {
+            continue;
+        };
+        items.push(CatalogueGame {
+            appid,
+            title,
+            header_image: info.header_image.clone().unwrap_or_else(|| steam_header(appid)),
+            hero_image: info.hero_image.clone().unwrap_or_else(|| steam_hero(appid)),
+            fallback_image: steam_header(appid),
+        });
+        if items.len() >= limit {
+            break;
+        }
+    }
+    Ok(items)
+}
+
+async fn fetch_new_releases(limit: usize) -> Result<Vec<CatalogueGame>, String> {
+    let res = client()
+        .get("https://store.steampowered.com/api/featuredcategories/")
+        .send()
+        .await
+        .map_err(|e| format!("Featured categories failed: {e}"))?;
+
+    if !res.status().is_success() {
+        return Err(format!("Featured categories HTTP {}", res.status().as_u16()));
+    }
+
+    let json: serde_json::Value = res
+        .json()
+        .await
+        .map_err(|_| "Unexpected featuredcategories JSON".to_string())?;
+
+    let raw = json
+        .pointer("/new_releases/items")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    let mut seen = HashSet::new();
+    let mut candidates: Vec<(i64, String, Option<String>)> = Vec::new();
+    for item in raw {
+        let Some(appid) = item.get("id").and_then(|v| v.as_i64()) else {
+            continue;
+        };
+        let title = item
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string();
+        if !seen.insert(appid) || title.is_empty() || is_likely_non_game(&title) {
+            continue;
+        }
+        let header = item
+            .get("header_image")
+            .or_else(|| item.get("large_capsule_image"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        candidates.push((appid, title, header));
+    }
+
+    let appids: Vec<i64> = candidates.iter().map(|(id, _, _)| *id).collect();
+    let store_map = fetch_store_items_batch(&appids).await;
+
+    let mut items = Vec::new();
+    for (appid, title, fallback) in candidates {
+        if let Some(info) = store_map.get(&appid) {
+            if info.item_type != 0 {
+                continue;
+            }
+            items.push(CatalogueGame {
+                appid,
+                title: info.name.clone().unwrap_or(title),
+                header_image: info.header_image.clone().unwrap_or_else(|| steam_header(appid)),
+                hero_image: info.hero_image.clone().unwrap_or_else(|| steam_hero(appid)),
+                fallback_image: fallback.unwrap_or_else(|| steam_header(appid)),
+            });
+        } else {
+            items.push(CatalogueGame {
+                appid,
+                title,
+                header_image: steam_header(appid),
+                hero_image: steam_hero(appid),
+                fallback_image: fallback.unwrap_or_else(|| steam_header(appid)),
+            });
+        }
+        if items.len() >= limit {
+            break;
+        }
+    }
+    Ok(items)
+}
+
 pub async fn fetch_home_catalogue() -> Result<HomeCatalogue, String> {
     let hot_task = tauri::async_runtime::spawn(async {
-        fetch_search_results("", None, Some("topsellers"), None, 0, 24).await
+        match fetch_trending_games(24).await {
+            Ok(list) if !list.is_empty() => Ok(list),
+            _ => fetch_search_results("", None, Some("topsellers"), None, 0, 24)
+                .await
+                .map(|p| p.items),
+        }
     });
     let rated_task = tauri::async_runtime::spawn(async {
         fetch_search_results("", None, None, Some("Reviews_DESC"), 0, 24).await
     });
     let new_task = tauri::async_runtime::spawn(async {
-        fetch_search_results("", None, Some("popularnew"), None, 0, 24).await
+        match fetch_new_releases(24).await {
+            Ok(list) if !list.is_empty() => Ok(list),
+            _ => fetch_search_results("", None, None, Some("Released_DESC"), 0, 24)
+                .await
+                .map(|p| p.items),
+        }
     });
 
     let hot = hot_task
         .await
-        .map_err(|e| format!("Catalogue task failed: {e}"))??
-        .items;
+        .map_err(|e| format!("Catalogue task failed: {e}"))??;
     let top_rated = rated_task
         .await
         .ok()
@@ -413,7 +558,6 @@ pub async fn fetch_home_catalogue() -> Result<HomeCatalogue, String> {
         .await
         .ok()
         .and_then(|r| r.ok())
-        .map(|p| p.items)
         .unwrap_or_default();
     let featured = hot.iter().take(5).cloned().collect();
 
@@ -612,6 +756,7 @@ pub async fn fetch_game_details(appid: i64) -> Result<CatalogueGameDetails, Stri
                         .or_else(|| m.pointer("/mp4/480"))
                         .or_else(|| m.pointer("/webm/max"))
                         .or_else(|| m.pointer("/webm/480"))
+                        .or_else(|| m.get("hls_h264"))
                         .and_then(|v| v.as_str())
                         .filter(|s| !s.is_empty())?
                         .to_string();

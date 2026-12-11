@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from "./Icons";
 
 interface TitleBarProps {
   canGoBack: boolean;
@@ -7,8 +8,16 @@ interface TitleBarProps {
   onBack: () => void;
   onForward: () => void;
   onSearch: (query: string) => void;
-  theme?: "orchid" | "christmas";
-  onToggleTheme?: () => void;
+  activeDownloadSpeedBps?: number;
+  activeDownloadCount?: number;
+  onOpenDownloads?: () => void;
+}
+
+function formatSpeed(bps: number): string {
+  if (!bps || bps <= 0) return "0 MB/s";
+  const mb = bps / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(1)} MB/s`;
+  return `${Math.max(1, Math.round(bps / 1024))} KB/s`;
 }
 
 export function TitleBar({
@@ -17,10 +26,24 @@ export function TitleBar({
   onBack,
   onForward,
   onSearch,
-  theme = "orchid",
-  onToggleTheme,
+  activeDownloadSpeedBps = 0,
+  activeDownloadCount = 0,
+  onOpenDownloads,
 }: TitleBarProps) {
   const [searchValue, setSearchValue] = useState("");
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -31,100 +54,96 @@ export function TitleBar({
   }
 
   return (
-    <header className="titlebar">
-      <div className="titlebar-left">
-        <div className="titlebar-nav" onMouseDown={(e) => e.stopPropagation()}>
+    <header className="ak-titlebar">
+      <div className="ak-tb-left">
+        <div className="ak-tb-history" onMouseDown={(e) => e.stopPropagation()}>
           <button
             type="button"
-            className="titlebar-nav-btn"
+            className="ak-tb-iconbtn"
             onClick={onBack}
             disabled={!canGoBack}
             aria-label="Back"
             title="Back"
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M10 12.5L5.5 8 10 3.5" />
-            </svg>
+            <ChevronLeftIcon size={15} />
           </button>
           <button
             type="button"
-            className="titlebar-nav-btn"
+            className="ak-tb-iconbtn"
             onClick={onForward}
             disabled={!canGoForward}
             aria-label="Forward"
             title="Forward"
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M6 12.5L10.5 8 6 3.5" />
-            </svg>
+            <ChevronRightIcon size={15} />
           </button>
         </div>
-        <div className="titlebar-drag" data-tauri-drag-region />
+        <div className="ak-tb-drag" data-tauri-drag-region />
       </div>
 
       <form
-        className="titlebar-search"
+        className="ak-tb-search"
         onSubmit={handleSubmit}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-3.5-3.5" />
-        </svg>
+        <SearchIcon size={14} />
         <input
+          ref={inputRef}
           value={searchValue}
           onChange={(e) => setSearchValue(e.target.value)}
-          placeholder="Search games…"
+          placeholder="Search games, genres, or tags…"
           aria-label="Search games"
         />
+        <span className="ak-kbd">Ctrl K</span>
       </form>
 
-      <div className="titlebar-right">
-        <div className="titlebar-drag" data-tauri-drag-region />
-        {onToggleTheme && (
+      <div className="ak-tb-right">
+        <div className="ak-tb-drag" data-tauri-drag-region />
+
+        {activeDownloadCount > 0 && onOpenDownloads && (
           <button
             type="button"
-            className={`titlebar-theme-btn ${theme === "christmas" ? "is-christmas" : ""}`}
+            className="ak-tb-speed"
+            onClick={onOpenDownloads}
             onMouseDown={(e) => e.stopPropagation()}
-            onClick={onToggleTheme}
-            title={theme === "christmas" ? "Switch to Obsidian Orchid theme" : "Switch to Christmas theme"}
-            aria-label="Toggle theme"
+            title="Open Downloads"
           >
-            <span className="theme-dot" aria-hidden="true" />
-            <span>{theme === "christmas" ? "Christmas" : "Orchid"}</span>
+            <span className="ak-tb-speed-dot" aria-hidden="true" />
+            <span>↓ {formatSpeed(activeDownloadSpeedBps)}</span>
           </button>
         )}
-        <div className="titlebar-controls" onMouseDown={(e) => e.stopPropagation()}>
+
+        <div className="ak-win-controls" onMouseDown={(e) => e.stopPropagation()}>
           <button
             type="button"
-            className="titlebar-btn"
+            className="ak-win-btn"
             onClick={() => void invoke("window_minimize")}
             aria-label="Minimize"
             title="Minimize"
           >
-            <svg width="12" height="12" viewBox="0 0 12 12">
+            <svg width="11" height="11" viewBox="0 0 12 12">
               <rect x="2" y="5.5" width="8" height="1" fill="currentColor" />
             </svg>
           </button>
           <button
             type="button"
-            className="titlebar-btn"
+            className="ak-win-btn"
             onClick={() => void invoke("window_toggle_maximize")}
             aria-label="Maximize"
             title="Maximize"
           >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-              <rect x="2.2" y="2.2" width="7.6" height="7.6" stroke="currentColor" strokeWidth="1.1" />
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <rect x="2.2" y="2.2" width="7.6" height="7.6" stroke="currentColor" strokeWidth="1.15" />
             </svg>
           </button>
           <button
             type="button"
-            className="titlebar-btn titlebar-btn--close"
+            className="ak-win-btn ak-win-btn--close"
             onClick={() => void invoke("window_close")}
             aria-label="Close"
             title="Close"
           >
-            <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round">
+            <svg width="11" height="11" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round">
               <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
             </svg>
           </button>
