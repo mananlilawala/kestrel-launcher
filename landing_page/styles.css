@@ -417,14 +417,15 @@ button {
   position: fixed;
   inset: 0 0 auto;
   z-index: 100;
-  border-bottom: 1px solid transparent;
+  background: rgba(7, 7, 9, 0.88);
+  border-bottom: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
   transition: background-color 0.35s var(--ease), border-color 0.35s var(--ease);
 }
 .site-head.is-scrolled {
-  background: rgba(7, 7, 9, 0.86);
-  border-bottom-color: var(--line);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
+  background: rgba(7, 7, 9, 0.94);
+  border-bottom-color: var(--line-strong);
 }
 
 .head-inner {
