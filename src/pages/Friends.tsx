@@ -67,7 +67,7 @@ export default function Friends({
   onMessageFriend,
   unreadByFriend = {},
 }: FriendsProps) {
-  const { session, profile, setSharing } = useSocial();
+  const { session, profile, setSharing, refreshProfile } = useSocial();
   const [feed, setFeed] = useState<FriendFeed>({
     friends: [],
     playing: [],
@@ -284,6 +284,42 @@ export default function Friends({
             <p className="subtle">Sign in to connect with friends and see their activity.</p>
           </div>
         </header>
+      </div>
+    );
+  }
+
+  if (profile && !profile.approved) {
+    return (
+      <div className="page">
+        <header className="page-head">
+          <div>
+            <h1>Friends</h1>
+            <p className="subtle">Your account is currently in the approval queue.</p>
+          </div>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() =>
+              void refreshProfile().then(() =>
+                notify("Checked approval status")
+              )
+            }
+          >
+            Refresh status
+          </button>
+        </header>
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>Pending approval</h2>
+              <p className="subtle">
+                New accounts are placed in a queue to prevent database abuse. Until your
+                account is approved, adding friends and cloud syncing are paused—your
+                library, playtime, and achievements remain saved locally on this PC.
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
     );
   }

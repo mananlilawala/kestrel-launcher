@@ -28,6 +28,7 @@ export interface KestrelProfileRow {
   accent: string;
   friend_code: string;
   share_activity: boolean;
+  approved?: boolean;
   profile_logo: string | null;
   profile_banner: string | null;
   profile_banner_type: string | null;
@@ -63,6 +64,7 @@ export interface FriendSummary {
   display_name: string;
   accent: string;
   share_activity: boolean;
+  approved?: boolean;
   profile_logo: string | null;
   profile_banner: string | null;
   profile_banner_type: string | null;

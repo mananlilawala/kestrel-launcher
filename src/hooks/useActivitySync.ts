@@ -19,7 +19,7 @@ function sessionKey(game: RunningGame): string {
 export function useActivitySync(games: Game[], running: RunningGame[]) {
   const { session, profile } = useSocial();
   const userId = session?.user.id ?? null;
-  const sharing = Boolean(profile?.share_activity);
+  const sharing = Boolean(profile?.approved && profile?.share_activity);
   const previous = useRef<Map<string, RunningGame>>(new Map());
   const gameRef = useRef<Game[]>(games);
   gameRef.current = games;
