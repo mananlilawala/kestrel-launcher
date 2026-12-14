@@ -13,8 +13,8 @@ const OP_HANDSHAKE: u32 = 0;
 const OP_FRAME: u32 = 1;
 const OP_CLOSE: u32 = 2;
 
-/// Built-in Discord Application ID for Kestrel.
-const DISCORD_CLIENT_ID: &str = "1581285821540204687";
+/// Discord Application ID baked at compile time from `.env` (`KESTREL_DISCORD_CLIENT_ID`).
+const DISCORD_CLIENT_ID: Option<&str> = option_env!("KESTREL_DISCORD_CLIENT_ID");
 
 static WAKE: OnceLock<(Mutex<bool>, Condvar)> = OnceLock::new();
 
@@ -152,7 +152,9 @@ fn read_desired_presence(db: &Arc<Mutex<Connection>>) -> Option<ActivePresence> 
         return None;
     }
 
-    let client_id = DISCORD_CLIENT_ID.to_string();
+    let client_id = DISCORD_CLIENT_ID
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())?;
 
     let (title, cover_url): (String, Option<String>) = conn
         .query_row(
