@@ -1,48 +1,89 @@
+<div align="center">
+
+<img src="landing_page/assets/favicon.svg" alt="Kestrel logo" width="84" height="84" />
+
 # Kestrel
 
-**A lightweight Windows game launcher built with Rust, Tauri, React, and TypeScript.**
+### *Every game. One dive.*
 
-🌐 **Website:** [kestrel-launcher.vercel.app](https://kestrel-launcher.vercel.app)  
-📦 **Latest Release:** [GitHub Releases (v0.3.0)](https://github.com/mananlilawala/kestrel-launcher/releases/latest)
+**Stop opening 7 different launchers just to remember where you installed a game.**  
+Kestrel sweeps your drives, tracks your hours and achievements, flexes on Discord, and stays out of your way at ~12 MB in the tray.
 
----
+[![Website](https://img.shields.io/badge/Website-kestrel--launcher.vercel.app-e11d2e?style=for-the-badge)](https://kestrel-launcher.vercel.app)
+[![Release](https://img.shields.io/badge/Release-v0.3.0-18181b?style=for-the-badge&logo=github)](https://github.com/mananlilawala/kestrel-launcher/releases/latest)
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078d4?style=for-the-badge&logo=windows)](https://github.com/mananlilawala/kestrel-launcher/releases/latest)
+[![Built With](https://img.shields.io/badge/Rust%20%2B%20Tauri-v2-f97316?style=for-the-badge&logo=rust)](https://tauri.app)
 
-## Features
-
-- **Unified Library & All-Disk Scanner** — Sweeps Steam, Epic Games, GOG, EA, Ubisoft, Riot, Xbox Games, and custom game folders across every drive (`C:\`–`Z:\`), while filtering out non-game utilities and runtimes (Wallpaper Engine, SteamVR, Proton, redistributables, etc.).
-- **Achievement Watcher & Kestrel Points** — Pulls public Steam Community achievement schemas and watches local save/emulator folders (Goldberg/GSE, CODEX, RUNE, OnlineFix, EMPRESS, RLD!, SKIDROW, CreamAPI, SmartSteamEmu, Razor1911, GOG UniverseLAN, Rockstar Social Club, Ubisoft, and local Steam cache) with native desktop trophy popups.
-- **Discord Rich Presence** — Zero-dependency Discord IPC integration that displays `Playing <Game>` in Discord's member list and `<Game> with Kestrel` with elapsed playtime and cover art on your profile.
-- **In-Game Overlay (`Alt + K`) & Screenshots** — Lightweight transparent HUD showing live session playtime, achievement progress, and one-click PNG screenshots saved to `Pictures\Kestrel\Screenshots`.
-- **Friends & Profiles** — Optional Supabase-backed friends list, live playing status, direct messages, 6-month play activity heatmap, weekly breakdown, and Kestrel Points.
-- **Discovery & Library Tools** — Daily rotating Featured games & Game of the Day, Big Picture mode, HowLongToBeat estimates, hardware FPS estimates, SteamGridDB portrait covers, and local SQLite storage with JSON export/import.
-- **Minimal Background Footprint** — Closing the window keeps Kestrel in the Windows system tray (~12 MB RAM) so playtime and achievements continue tracking without keeping WebView2 open.
+</div>
 
 ---
 
-## Tech Stack
+## Why Kestrel?
 
-- **Core:** Rust, Tauri v2, `rusqlite` (bundled SQLite), `windows-sys`
-- **Frontend:** React 18, TypeScript, Vite
-- **Optional Social Backend:** Supabase (configured via `.env`)
+Because your PC shouldn't need 4 GB of background launcher bloat just to play a single-player game.
+
+- **🔍 Sweeps Every Disk (`C:\` – `Z:\`)**  
+  Steam, Epic, GOG, EA, Ubisoft, Riot, Xbox Games, and your own custom folders — found in one pass.  
+  *(And yes, it smartly ignores non-game apps like Wallpaper Engine, SteamVR, Proton, and random redistributables so your shelf stays clean.)*
+
+- **🏆 Achievement Watcher + Kestrel Points**  
+  Pulls public Steam schemas and watches local save/emulator folders (Goldberg/GSE, CODEX, RUNE, OnlineFix, EMPRESS, RLD!, SKIDROW, CreamAPI, SmartSteamEmu, Razor1911, GOG UniverseLAN, Rockstar Social Club, Ubisoft, and Steam cache). Unlock something? A crisp native trophy toast pops right where you want it, and rarer unlocks earn more **Kestrel Points**.
+
+- **🎮 Discord Rich Presence (Built-In)**  
+  Zero setup, zero extra apps. Friends see **`Playing <Game>`** in the member list, and clicking your profile shows **`<Game> with Kestrel`**, your cover art, and your live session timer.
+
+- **⚡ In-Game Overlay (`Alt + K`) & Instant Screenshots**  
+  Hit `Alt + K` mid-game for a sleek transparent HUD with your live session timer, achievement progress bar, and one-click PNG screenshots saved straight to `Pictures\Kestrel\Screenshots`.
+
+- **👥 Friends, Heatmaps & Bragging Rights**  
+  Optional Supabase-powered friends list with live *"Playing..."* status, DMs, a 6-month GitHub-style **Play activity** heatmap, weekly top-game bars, and full friend profiles.
+
+- **🪶 Tray-First Footprint**  
+  Close the window and Kestrel drops WebView2 (~200 MB) and chills in your system tray at **~12 MB RAM** while still timing games and watching for achievements.
 
 ---
 
-## Building from Source
+## Quick Shortcuts
 
-### Prerequisites
-- [Node.js](https://nodejs.org/) (18+)
-- [Rust](https://rustup.rs/) (1.77+)
-- Windows 10 / 11 (WebView2)
+| Shortcut | What it does |
+| :--- | :--- |
+| `Alt + K` | Toggle the **In-Game Overlay** (timer, achievements, screenshots) |
+| `Ctrl + K` | Jump straight to **Search** |
+| `F11` | Toggle **Big Picture** mode |
 
-### Setup & Run
+---
+
+## Under the Hood
+
+- **Backend:** Rust + Tauri v2 + bundled SQLite (`rusqlite`) + Win32 APIs (`windows-sys`)
+- **Frontend:** React 18 + TypeScript + Vite
+- **Social (Optional):** Supabase (`VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY`)
+
+---
+
+## Build It Yourself
+
+You'll need **Node.js 18+**, **Rust 1.77+**, and **Windows 10/11**.
+
 ```bash
+# 1. Install dependencies
 npm install
-npm run tauri dev
-```
 
-### Production Installer
-```bash
+# 2. Run in dev mode
+npm run tauri dev
+
+# 3. Build the Windows installer (.exe / .msi)
 npm run tauri build
 ```
 
-*(Optional)* Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to enable friends, profiles, and messaging.
+*(Optional)* Want friends, profiles, and chat? Copy `.env.example` to `.env` and drop in your Supabase project URL and anon key.
+
+---
+
+<div align="center">
+
+**[Visit the Website](https://kestrel-launcher.vercel.app) · [Download v0.3.0](https://github.com/mananlilawala/kestrel-launcher/releases/latest)**
+
+*Built for people with too many launchers.*
+
+</div>
