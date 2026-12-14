@@ -5,6 +5,7 @@ import { supabase } from "../social";
 import type { Game, RunningGame } from "../types";
 
 const HEARTBEAT_MS = 30_000;
+const PRESENCE_MS = 45_000;
 const UNLOCK_SCAN_MS = 10 * 60_000;
 
 function sessionKey(game: RunningGame): string {
@@ -62,6 +63,7 @@ export function useActivitySync(games: Game[], running: RunningGame[]) {
             appid: appidFor(game.gameId),
             started_at: new Date(game.startedAt * 1000).toISOString(),
             last_seen: nowIso,
+            ended_at: null,
           },
           { onConflict: "user_id,session_key" }
         );
@@ -81,6 +83,37 @@ export function useActivitySync(games: Game[], running: RunningGame[]) {
       window.clearInterval(timer);
     };
   }, [userId, sharing, running]);
+
+  // Presence heartbeat: keep updated_at fresh while Kestrel is open so friends
+  // see you as Online even when you are not currently in a game.
+  useEffect(() => {
+    if (!supabase || !userId || !sharing) return;
+    const client = supabase;
+    let cancelled = false;
+
+    async function pulse() {
+      if (cancelled) return;
+      await client
+        .from("kestrel_profiles")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", userId);
+    }
+
+    void pulse().catch(() => undefined);
+    const timer = window.setInterval(() => {
+      if (!cancelled) void pulse().catch(() => undefined);
+    }, PRESENCE_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void pulse().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [userId, sharing]);
 
   useEffect(() => {
     if (!supabase || !userId || !sharing) return;

@@ -122,8 +122,7 @@ h4,
 .progress-fill,
 .rail-bar span,
 .rail-progress span,
-.week-bar-track span,
-.heat-streak.on {
+.week-bar-track span {
   background: var(--accent);
 }
 
@@ -673,7 +672,8 @@ html {
   color: var(--muted);
 }
 
-.friend-chip--live {
+.friend-chip--live,
+.friend-chip--online {
   display: inline-flex;
   align-items: center;
   gap: 6px;

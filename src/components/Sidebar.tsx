@@ -24,13 +24,14 @@ interface SidebarProps {
   games: Game[];
   runningIds?: Set<number>;
   activeDownloadCount?: number;
+  unreadMessages?: number;
   route: Route;
   onNavigate: (route: Route) => void;
   onBigPicture?: () => void;
   points?: number;
 }
 
-type NavKey = "home" | "discover" | "library" | "downloads" | "friends";
+type NavKey = "home" | "discover" | "library" | "friends";
 
 const NAV: {
   key: NavKey;
@@ -40,7 +41,6 @@ const NAV: {
   { key: "home", label: "Home", Icon: HomeIcon },
   { key: "discover", label: "Browse", Icon: CompassIcon },
   { key: "library", label: "Library", Icon: LibraryIcon },
-  { key: "downloads", label: "Downloads", Icon: DownloadIcon },
   { key: "friends", label: "Friends", Icon: UsersIcon },
 ];
 
@@ -50,6 +50,7 @@ export default function Sidebar({
   games,
   runningIds,
   activeDownloadCount = 0,
+  unreadMessages = 0,
   route,
   onNavigate,
   onBigPicture,
@@ -57,6 +58,10 @@ export default function Sidebar({
 }: SidebarProps) {
   const active = profiles.find((profile) => profile.id === activeId) ?? null;
   const { profile: socialProfile, session, signOut } = useSocial();
+  const displayName =
+    active?.name && active.name !== "Player"
+      ? active.name
+      : socialProfile?.display_name || active?.name || "Player";
   const [menuOpen, setMenuOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -115,7 +120,7 @@ export default function Sidebar({
             KES<span>TREL</span>
           </span>
         </div>
-        <span className="ak-brand-ver">v0.2</span>
+        <span className="ak-brand-ver">v0.3</span>
       </div>
 
       <nav className="ak-nav" aria-label="Main navigation">
@@ -128,8 +133,13 @@ export default function Sidebar({
           >
             <Icon size={16} />
             <span>{label}</span>
-            {key === "downloads" && activeDownloadCount > 0 && (
-              <span className="ak-nav-badge">{activeDownloadCount}</span>
+            {key === "friends" && unreadMessages > 0 && (
+              <span
+                className="ak-nav-badge ak-nav-badge--alert"
+                title={`${unreadMessages} unread message${unreadMessages === 1 ? "" : "s"}`}
+              >
+                {unreadMessages > 99 ? "99+" : unreadMessages}
+              </span>
             )}
           </button>
         ))}
@@ -198,9 +208,19 @@ export default function Sidebar({
             </button>
             <button type="button" role="menuitem" onClick={() => go({ page: "friends" })}>
               <UsersIcon size={14} /> Friends
+              {unreadMessages > 0 && (
+                <span className="ak-nav-badge ak-nav-badge--alert">
+                  {unreadMessages > 99 ? "99+" : unreadMessages}
+                </span>
+              )}
             </button>
             <button type="button" role="menuitem" onClick={() => go({ page: "messages" })}>
               <MessageIcon size={14} /> Messages
+              {unreadMessages > 0 && (
+                <span className="ak-nav-badge ak-nav-badge--alert">
+                  {unreadMessages > 99 ? "99+" : unreadMessages}
+                </span>
+              )}
             </button>
             <button type="button" role="menuitem" onClick={() => go({ page: "settings" })}>
               <SettingsIcon size={14} /> Settings
@@ -244,14 +264,22 @@ export default function Sidebar({
             aria-expanded={menuOpen}
             title="Account menu"
           >
-            <Avatar
-              name={active?.name ?? "Player"}
-              src={socialProfile?.profile_logo ?? active?.avatar}
-              accent={active?.accent ?? "#e11d2e"}
-              size="md"
-            />
+            <span className="ak-user-avatar-wrap">
+              <Avatar
+                name={displayName}
+                src={socialProfile?.profile_logo ?? active?.avatar}
+                accent={active?.accent ?? "#e11d2e"}
+                size="md"
+              />
+              {unreadMessages > 0 && (
+                <span
+                  className="ak-unread-dot"
+                  title={`${unreadMessages} unread message${unreadMessages === 1 ? "" : "s"}`}
+                />
+              )}
+            </span>
             <span className="ak-user-meta">
-              <span className="ak-user-name">{active?.name ?? "Player"}</span>
+              <span className="ak-user-name">{displayName}</span>
               <span className="ak-user-sub">
                 {points > 0 ? `${points.toLocaleString()} pts` : "Player"}
               </span>

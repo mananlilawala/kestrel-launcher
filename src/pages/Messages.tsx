@@ -16,6 +16,9 @@ import { formatDate } from "../format";
 
 interface MessagesProps {
   notify: (message: string) => void;
+  initialFriendId?: string;
+  unreadByFriend?: Record<string, number>;
+  onActiveFriendChange?: (friendId: string | null) => void;
 }
 
 function timeLabel(iso: string): string {
@@ -33,18 +36,32 @@ interface Conversation {
   last: KestrelMessageRow | null;
 }
 
-export default function Messages({ notify }: MessagesProps) {
+export default function Messages({
+  notify,
+  initialFriendId,
+  unreadByFriend,
+  onActiveFriendChange,
+}: MessagesProps) {
   const { session } = useSocial();
   const me = session?.user.id ?? null;
 
   const [friends, setFriends] = useState<FriendSummary[]>([]);
   const [all, setAll] = useState<KestrelMessageRow[]>([]);
   const [thread, setThread] = useState<KestrelMessageRow[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialFriendId ?? null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [unread, setUnread] = useState<Record<string, number>>({});
   const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    if (initialFriendId) setSelectedId(initialFriendId);
+  }, [initialFriendId]);
+
+  useEffect(() => {
+    onActiveFriendChange?.(selectedId);
+    return () => onActiveFriendChange?.(null);
+  }, [selectedId, onActiveFriendChange]);
 
   const threadRef = useRef<HTMLDivElement | null>(null);
   const selectedRef = useRef<string | null>(null);
@@ -214,7 +231,7 @@ export default function Messages({ notify }: MessagesProps) {
           ) : (
             conversations.map(({ friend, last }) => {
               const mine = last?.sender_id === me;
-              const count = unread[friend.id] ?? 0;
+              const count = unread[friend.id] ?? unreadByFriend?.[friend.id] ?? 0;
               return (
                 <button
                   key={friend.id}

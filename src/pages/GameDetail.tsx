@@ -544,9 +544,6 @@ export default function GameDetail({
                 >
                   Link .exe to Play
                 </button>
-                <button type="button" className="ak-btn" onClick={() => setShowDownloads(true)}>
-                  Download options
-                </button>
               </>
             )}
             <button type="button" className="ak-btn" onClick={() => void toggleFavorite()}>
@@ -562,16 +559,6 @@ export default function GameDetail({
           </div>
         </div>
       </section>
-
-      <DownloadOptionsModal
-        visible={showDownloads}
-        appid={game.appid}
-        title={game.title}
-        coverUrl={storeDetails?.headerImage ?? game.coverUrl}
-        onClose={() => setShowDownloads(false)}
-        onStarted={onOpenDownloads}
-        notify={notify}
-      />
 
       <div className="detail-grid" style={{ marginTop: 22 }}>
         <div className="detail-main">

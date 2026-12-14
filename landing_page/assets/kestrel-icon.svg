@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tile" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#16161a" />
+      <stop offset="0.55" stop-color="#0d0d10" />
+      <stop offset="1" stop-color="#070709" />
+    </linearGradient>
+    <linearGradient id="bird" x1="0.1" y1="0.1" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#ff8b94" />
+      <stop offset="0.42" stop-color="#f02b3d" />
+      <stop offset="1" stop-color="#b90f1f" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.34" r="0.6">
+      <stop offset="0" stop-color="#e11d2e" stop-opacity="0.26" />
+      <stop offset="1" stop-color="#e11d2e" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect x="28" y="28" width="968" height="968" rx="232" fill="url(#tile)" />
+  <rect x="28" y="28" width="968" height="968" rx="232" fill="url(#glow)" />
+  <rect
+    x="36"
+    y="36"
+    width="952"
+    height="952"
+    rx="224"
+    fill="none"
+    stroke="#e11d2e"
+    stroke-opacity="0.4"
+    stroke-width="10"
+  />
+
+  <!-- Kestrel seen from above: swept wings, forked tail -->
+  <path
+    d="M512 292
+       L150 430
+       L420 548
+       L470 650
+       L470 762
+       L512 722
+       L554 762
+       L554 650
+       L604 548
+       L874 430
+       Z"
+    fill="url(#bird)"
+  />
+  <path d="M512 292 L540 470 L512 690 L484 470 Z" fill="#fff" fill-opacity="0.2" />
+</svg>

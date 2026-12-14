@@ -2090,3 +2090,178 @@ body {
   color: #fff;
   background: rgba(225, 29, 46, 0.06);
 }
+
+
+/* ==========================================================================
+   EPIC-STYLE SPLIT HERO SHOWCASE
+   ========================================================================== */
+
+.ak-hero-showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.ak-hero-stage {
+  position: relative;
+  min-height: 440px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  display: flex;
+  align-items: flex-end;
+  padding: 34px 36px;
+}
+
+.ak-hero-stage .ak-hero-scrim {
+  background:
+    linear-gradient(90deg, rgba(7, 7, 10, 0.92) 0%, rgba(7, 7, 10, 0.56) 48%, rgba(7, 7, 10, 0.08) 100%),
+    linear-gradient(180deg, rgba(7, 7, 10, 0.06) 0%, rgba(7, 7, 10, 0.78) 100%);
+}
+
+.ak-hero-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+  max-width: 440px;
+}
+
+.ak-btn.ak-hero-cta-btn {
+  background: #ffffff;
+  color: #09090c;
+  border-color: #ffffff;
+  font-weight: 700;
+  border-radius: 10px;
+}
+
+.ak-btn.ak-hero-cta-btn:hover:not(:disabled) {
+  background: #ececef;
+  border-color: #ececef;
+  color: #09090c;
+}
+
+.ak-btn.ak-hero-sec-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(10px);
+  border-radius: 10px;
+}
+
+.ak-btn.ak-hero-sec-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.ak-hero-rail {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ak-hero-rail-item {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.ak-hero-rail-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+
+.ak-hero-rail-item.is-active {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.ak-hero-rail-item.is-active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.08);
+  transform-origin: left center;
+  animation: ak-hero-rail-progress 7s linear forwards;
+  pointer-events: none;
+}
+
+.ak-hero-showcase.is-paused .ak-hero-rail-item.is-active::before {
+  animation-play-state: paused;
+}
+
+@keyframes ak-hero-rail-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.ak-hero-rail-thumb {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 54px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.ak-hero-rail-thumb .cat-img-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ak-hero-rail-thumb .cat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ak-hero-rail-title {
+  position: relative;
+  z-index: 1;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 960px) {
+  .ak-hero-showcase {
+    grid-template-columns: 1fr;
+  }
+
+  .ak-hero-stage {
+    min-height: 360px;
+  }
+
+  .ak-hero-rail {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -2,11 +2,13 @@ mod achievements;
 mod catalogue;
 mod commands;
 mod db;
+mod discord_rpc;
 mod downloads;
 mod hardware;
 mod hltb;
 mod hosts;
 mod models;
+mod overlay;
 mod process;
 mod scanner;
 mod sgdb;
@@ -62,7 +64,11 @@ pub fn run() {
             // Start ultra-lightweight background game & achievement watcher
             watcher::start(app.handle().clone(), db_arc.clone());
             // One owner for live unlock scans, shared by launcher and external sessions
-            unlockwatch::start(app.handle().clone(), db_arc);
+            unlockwatch::start(app.handle().clone(), db_arc.clone());
+            // Discord Rich Presence (sleeps on Condvar when no game is running)
+            discord_rpc::start(db_arc);
+            // Global Alt + K hotkey for the in-game overlay
+            overlay::start_hotkey_listener(app.handle().clone());
 
             // System tray icon so closing the window keeps Kestrel in the tray at minimal RAM
             let open_item = MenuItem::with_id(app, "open", "Open Kestrel", true, None::<&str>)?;
@@ -195,6 +201,9 @@ pub fn run() {
             commands::resume_download,
             commands::cancel_download,
             commands::open_download_folder,
+            commands::toggle_overlay,
+            commands::overlay_state,
+            commands::capture_screenshot,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kestrel");

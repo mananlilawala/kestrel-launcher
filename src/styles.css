@@ -3936,8 +3936,17 @@ html.toast-window #root {
   box-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
 }
 
+.status-dot--online {
+  background: #4ade80;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.45);
+}
+
 .status-dot--offline {
   background: #646973;
+}
+
+.friend-row-status--online {
+  color: #6ee7a8;
 }
 
 .friend-row-info {
@@ -5770,6 +5779,143 @@ body {
 .rail-count,
 .pill {
   font-variant-numeric: tabular-nums;
+}
+
+/* Unread message badges & Steam-style message overlay popup */
+.ak-nav-badge--alert {
+  background: #e11d2e;
+  color: #fff;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.ak-user-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.ak-unread-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e11d2e;
+  border: 2px solid var(--panel, #111116);
+  box-shadow: 0 0 8px rgba(225, 29, 46, 0.75);
+}
+
+.friend-row-msg-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.friend-row-msg-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--text);
+}
+
+.friend-msg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e11d2e;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.friend-row-msg-btn .friend-msg-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+}
+
+.msg-overlay-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 260px;
+  max-width: 340px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--accent-line);
+  background: rgba(14, 14, 20, 0.94);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 44px -16px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.msg-overlay-toast:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+.msg-overlay-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.msg-overlay-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msg-overlay-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.msg-overlay-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.msg-overlay-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
 }
 
 /* End of base styles. The red / dark / white theme lives in theme.css. */

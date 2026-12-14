@@ -78,6 +78,15 @@ export function friendCode(): string {
   return code;
 }
 
+export const LIVE_SESSION_CUTOFF_MS = 3 * 60 * 1000;
+export const ONLINE_CUTOFF_MS = 150 * 1000;
+
+export function isFriendOnline(friend: FriendSummary, now = Date.now()): boolean {
+  if (!friend.share_activity || !friend.updated_at) return false;
+  const ms = new Date(friend.updated_at).getTime();
+  return Number.isFinite(ms) && now - ms < ONLINE_CUTOFF_MS;
+}
+
 export interface FriendFeed {
   friends: FriendSummary[];
   playing: KestrelSessionRow[];
@@ -122,7 +131,7 @@ export async function loadFriendFeed(me: string): Promise<FriendFeed> {
   if (error) throw new Error(error.message);
 
   const allSessions = (sessions ?? []) as KestrelSessionRow[];
-  const liveCutoff = Date.now() - 12 * 60 * 1000;
+  const liveCutoff = Date.now() - LIVE_SESSION_CUTOFF_MS;
   const playing = allSessions.filter(
     (s) => !s.ended_at && new Date(s.last_seen).getTime() > liveCutoff
   );

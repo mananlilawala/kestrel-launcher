@@ -5,7 +5,6 @@ import { CatalogueImage } from "../components/CatalogueImage";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
-  PauseIcon,
   PlayIcon,
 } from "../components/Icons";
 
@@ -34,7 +33,37 @@ const QUICK_TAGS: { tag: string | null; label: string }[] = [
 
 let homeCache: HomeCatalogue | null = null;
 let homeHeroIndexCache = 0;
-let homeGotdAppidCache: number | null = null;
+
+function localDateKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate()
+  ).padStart(2, "0")}`;
+}
+
+function dailyHash(dateStr: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < dateStr.length; i++) {
+    h ^= dateStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function pickDailyItems<T extends { appid: number }>(
+  items: T[],
+  count: number,
+  seedKey: string
+): T[] {
+  if (items.length <= count) return items;
+  return [...items]
+    .sort((a, b) => {
+      const ha = dailyHash(`${seedKey}:${a.appid}`);
+      const hb = dailyHash(`${seedKey}:${b.appid}`);
+      return ha - hb;
+    })
+    .slice(0, count);
+}
 
 function PosterShelf({
   title,
@@ -153,7 +182,19 @@ export default function Home({
     }
   }, [load]);
 
-  const featured = useMemo(() => (data?.featured ?? []).slice(0, 5), [data]);
+  const todayKey = localDateKey();
+
+  const featured = useMemo(() => {
+    const pool = new Map<number, CatalogueGame>();
+    for (const g of [
+      ...(data?.featured ?? []),
+      ...(data?.hot ?? []),
+      ...(data?.topRated ?? []),
+    ]) {
+      if (!pool.has(g.appid)) pool.set(g.appid, g);
+    }
+    return pickDailyItems(Array.from(pool.values()), 6, `featured:${todayKey}`);
+  }, [data, todayKey]);
   const hero = featured[heroIndex] ?? featured[0] ?? null;
 
   const libraryByAppid = useMemo(() => {
@@ -180,116 +221,110 @@ export default function Home({
   const newReleases = useMemo(() => (data?.newReleases ?? []).slice(0, 14), [data]);
   const topRated = useMemo(() => (data?.topRated ?? []).slice(0, 14), [data]);
   const gameOfTheDay = useMemo(() => {
-    const pool = [...topRated, ...trending, ...newReleases];
-    if (pool.length === 0) return null;
-    if (homeGotdAppidCache !== null) {
-      const cached = pool.find((g) => g.appid === homeGotdAppidCache);
-      if (cached) return cached;
+    const byId = new Map<number, CatalogueGame>();
+    for (const g of [...topRated, ...trending, ...newReleases]) {
+      if (!byId.has(g.appid)) byId.set(g.appid, g);
     }
-    const pick = pool[Math.floor(Math.random() * pool.length)];
-    homeGotdAppidCache = pick.appid;
-    return pick;
-  }, [topRated, trending, newReleases]);
+    const pool = Array.from(byId.values()).sort((a, b) => a.appid - b.appid);
+    if (pool.length === 0) return null;
+    return pool[dailyHash(`gotd:${todayKey}`) % pool.length];
+  }, [topRated, trending, newReleases, todayKey]);
 
   return (
     <div className="page ak-home">
       <section
-        className="ak-hero ak-hero--bleed"
+        className={`ak-hero-showcase ${paused ? "is-paused" : ""}`}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
-        <div className="ak-hero-media">
-          {featured.map((item, idx) => (
-            <div
-              key={item.appid}
-              className={`ak-hero-slide ${idx === heroIndex ? "is-active" : ""}`}
-              aria-hidden={idx === heroIndex ? undefined : true}
-            >
-              <CatalogueImage
-                title={item.title}
-                appid={item.appid}
-                variant="hero"
-                sources={[item.heroImage, item.headerImage, item.fallbackImage]}
-              />
+        <div className="ak-hero-stage">
+          <div className="ak-hero-media">
+            {featured.map((item, idx) => (
+              <div
+                key={item.appid}
+                className={`ak-hero-slide ${idx === heroIndex ? "is-active" : ""}`}
+                aria-hidden={idx === heroIndex ? undefined : true}
+              >
+                <CatalogueImage
+                  title={item.title}
+                  appid={item.appid}
+                  variant="hero"
+                  sources={[item.heroImage, item.headerImage, item.fallbackImage]}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="ak-hero-scrim" />
+
+          <div className="ak-hero-content">
+            <div className="ak-hero-badges">
+              <span className="ak-pill ak-pill--red">
+                <span className="ak-tb-speed-dot" aria-hidden="true" />
+                FEATURED
+              </span>
+              {heroOwned && (
+                <span className="ak-pill ak-pill--ok">• In Library</span>
+              )}
             </div>
-          ))}
-        </div>
-        <div className="ak-hero-scrim" />
 
-        <div className="ak-hero-content">
-          <div className="ak-hero-badges">
-            <span className="ak-pill ak-pill--red">
-              <span className="ak-tb-speed-dot" aria-hidden="true" />
-              SPOTLIGHT
-            </span>
-            {heroOwned && (
-              <span className="ak-pill ak-pill--ok">• In Library</span>
-            )}
-          </div>
+            <h1 className="ak-hero-title">
+              {hero ? hero.title : "Your games, one launcher"}
+            </h1>
 
-          <h1 className="ak-hero-title">
-            {hero ? hero.title : "Your games, one launcher"}
-          </h1>
+            <p className="ak-hero-subtitle">
+              Discover trending titles, track achievements automatically, and launch in one click.
+            </p>
 
-          <div className="ak-hero-meta">
-            <span>Featured in Kestrel Catalogue</span>
-          </div>
-
-          <div className="ak-hero-actions">
-            {hero && (
+            <div className="ak-hero-actions">
+              {hero && (
+                <button
+                  type="button"
+                  className="ak-btn ak-hero-cta-btn lg"
+                  onClick={() =>
+                    heroOwned
+                      ? onOpenLibraryGame(heroOwned.id)
+                      : onOpenCatalogueGame(hero.appid)
+                  }
+                >
+                  <PlayIcon size={14} />
+                  <span>{heroOwned ? "Play / Open" : "View Game"}</span>
+                </button>
+              )}
               <button
                 type="button"
-                className="ak-btn primary lg"
-                onClick={() =>
-                  heroOwned
-                    ? onOpenLibraryGame(heroOwned.id)
-                    : onOpenCatalogueGame(hero.appid)
-                }
+                className="ak-btn ak-hero-sec-btn lg"
+                onClick={() => onOpenDiscover(null)}
               >
-                <PlayIcon size={14} />
-                <span>{heroOwned ? "Open in Library" : "View Game"}</span>
+                Browse Catalogue
               </button>
-            )}
-            <button
-              type="button"
-              className="ak-btn lg"
-              onClick={() => onOpenDiscover(null)}
-            >
-              Browse Catalogue
-            </button>
+            </div>
           </div>
         </div>
 
         {featured.length > 1 && (
-          <div className="ak-hero-thumbs" role="tablist" aria-label="Featured games">
+          <div className="ak-hero-rail" role="tablist" aria-label="Featured games">
             {featured.map((item, idx) => (
               <button
-                key={item.appid}
+                key={`${item.appid}-${idx === heroIndex ? "on" : "off"}`}
                 type="button"
-                className={`ak-hero-thumb ${idx === heroIndex ? "is-active" : ""}`}
+                className={`ak-hero-rail-item ${idx === heroIndex ? "is-active" : ""}`}
                 onClick={() => setHeroIndex(idx)}
                 aria-label={item.title}
                 aria-selected={idx === heroIndex}
                 role="tab"
                 title={item.title}
               >
-                <CatalogueImage
-                  title={item.title}
-                  appid={item.appid}
-                  variant="cover"
-                  sources={[item.headerImage, item.heroImage, item.fallbackImage]}
-                />
+                <span className="ak-hero-rail-thumb">
+                  <CatalogueImage
+                    title={item.title}
+                    appid={item.appid}
+                    variant="cover"
+                    sources={[item.headerImage, item.heroImage, item.fallbackImage]}
+                  />
+                </span>
+                <span className="ak-hero-rail-title">{item.title}</span>
               </button>
             ))}
-            <button
-              type="button"
-              className="ak-hero-pause"
-              onClick={() => setPaused((p) => !p)}
-              aria-label={paused ? "Resume carousel" : "Pause carousel"}
-              title={paused ? "Resume carousel" : "Pause carousel"}
-            >
-              {paused ? <PlayIcon size={13} /> : <PauseIcon size={13} />}
-            </button>
           </div>
         )}
       </section>
@@ -350,7 +385,7 @@ export default function Home({
                 <span className="ak-gotd-eyebrow">Game of the day</span>
                 <h2 className="ak-gotd-title">{gameOfTheDay.title}</h2>
                 <p className="subtle" style={{ margin: "0 0 8px", fontSize: 13 }}>
-                  Top-rated pick from the catalogue. Check trailers, system requirements, and download options.
+                  Top-rated pick from the catalogue. Check trailers, system requirements, and achievements.
                 </p>
                 <button
                   type="button"

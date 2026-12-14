@@ -1,524 +1,741 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kestrel — Hydra-Inspired Game Launcher</title>
-    <meta
-      name="description"
-      content="Kestrel is a fast, local-first desktop game launcher built on Rust & Tauri 2. Unified library, real-time achievements, 8-connection range downloads, Discord RPC, and a clean red, dark and white look."
-    />
-    <link rel="stylesheet" href="styles.css" />
-  </head>
-  <body>
-    <div class="bg-grid" aria-hidden="true"></div>
-    <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
-    <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kestrel — Every game. One dive.</title>
+  <meta name="description" content="Kestrel unifies seven storefronts into one Windows game library, tracks your achievements and playtime, and adds Discord Rich Presence and an in-game overlay." />
+  <meta name="theme-color" content="#070709" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Kestrel — Every game. One dive." />
+  <meta property="og:description" content="One library for every storefront, every achievement and every hour. A Windows game launcher built like a tool." />
+  <meta property="og:image" content="assets/games/elden-ring.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="assets/fonts/satoshi-900.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/satoshi-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="styles.css" />
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
-    <!-- ============================================================ NAVBAR -->
-    <header class="nav-wrap">
-      <nav class="nav" aria-label="Primary">
-        <a class="nav-brand" href="#top">
-          <svg viewBox="0 0 1024 1024" class="brand-mark" aria-hidden="true">
-            <path
-              d="M512 292 L150 430 L420 548 L470 650 L470 762 L512 722 L554 762 L554 650 L604 548 L874 430 Z"
-              fill="currentColor"
-            />
-          </svg>
-          <span class="brand-name">KESTREL</span>
-          <span class="status-pill"><span class="pulse-dot"></span>v0.2.0</span>
-        </a>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-mark" viewBox="0 0 1024 1024">
+      <path fill="currentColor" d="M512 292 L150 430 L420 548 L470 650 L470 762 L512 722 L554 762 L554 650 L604 548 L874 430 Z"/>
+    </symbol>
+    <symbol id="i-github" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 5.76 0c2.18-1.49 3.14-1.18 3.14-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.7 5.38-5.26 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A10.52 10.52 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5Z"/>
+    </symbol>
+    <symbol id="i-win" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M3 5.6 10.4 4.5v7.1H3V5.6Zm8.4-1.2L21 3v8.6h-9.6V4.4ZM3 12.6h7.4v7.1L3 18.6v-6Zm8.4 0H21V21l-9.6-1.3v-7.1Z"/>
+    </symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M5 12h13m-5-5 5 5-5 5"/>
+    </symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M7 17 17 7M8 7h9v9"/>
+    </symbol>
+    <symbol id="i-down" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 4v15m-5-5 5 5 5-5"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.5 4.5 4.5L19.5 6.5"/>
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 4 4"/>
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M7.5 4.8v14.4L20 12 7.5 4.8Z"/>
+    </symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.7" d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z"/>
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 3v11m-4-4 4 4 4-4M4 17v3h16v-3"/>
+    </symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M7 4h10v5a5 5 0 0 1-10 0V4Zm5 10v4m-4 2h8m-8-3h8M7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/>
+    </symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M3 4h18v12H3V4Zm5 16h8m-4-4v4"/>
+    </symbol>
+    <symbol id="i-file" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M6 3h8l4 4v14H6V3Zm8 0v5h4M9 13h6m-6 4h4"/>
+    </symbol>
+    <symbol id="i-star" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M12 2.8 14 9l6.6.1-5.3 3.9 2 6.2-5.3-4-5.3 4 2-6.2L3.4 9.1 10 9l2-6.2Z"/>
+    </symbol>
+    <symbol id="i-diamond" viewBox="0 0 24 24">
+      <path fill="currentColor" d="m12 3 9 9-9 9-9-9 9-9Zm0 4.2L7.2 12l4.8 4.8 4.8-4.8L12 7.2Z"/>
+    </symbol>
+  </svg>
 
-        <div class="nav-links">
-          <a href="#preview">Preview</a>
-          <a href="#features">Features</a>
-          <a href="#downloader">Downloader</a>
-          <a href="#faq">FAQ</a>
-        </div>
+  <header class="site-head" id="siteHead">
+    <div class="head-inner">
+      <a class="brand" href="#top" aria-label="Kestrel, back to top">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 1024 1024"><use href="#i-mark"/></svg></span>
+        <span class="brand-word">Kestrel</span>
+        <span class="brand-version">0.3</span>
+      </a>
 
-        <div class="nav-actions">
-          <a class="btn btn-primary btn-sm" href="#download">Download</a>
-        </div>
+      <nav class="desktop-nav" aria-label="Primary">
+        <a href="#library" data-nav="library">Library</a>
+        <a href="#achievements" data-nav="achievements">Achievements</a>
+        <a href="#big-picture" data-nav="big-picture">Big Picture</a>
       </nav>
-    </header>
 
-    <main id="top">
-      <!-- ============================================================ HERO -->
-      <section class="hero container">
-        <div class="hero-badge reveal">
-          <span class="badge-tag">RUST + TAURI 2</span>
-          <span>Hydra-inspired desktop launcher · Windows</span>
+      <div class="head-actions">
+        <a class="head-github" href="https://github.com/mananlilawala/kestrel-launcher" target="_blank" rel="noreferrer" aria-label="Kestrel on GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-github"/></svg>
+        </a>
+        <a class="btn btn--small btn--red" href="https://github.com/mananlilawala/kestrel-launcher/releases/latest" target="_blank" rel="noreferrer">
+          <span>Download</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-win"/></svg>
+        </a>
+        <button class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu">
+          <span></span><span></span>
+        </button>
+      </div>
+    </div>
+    <div class="head-progress" id="pageProgress" aria-hidden="true"></div>
+  </header>
+
+  <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
+    <nav aria-label="Mobile">
+      <a href="#library"><span>01</span>Library</a>
+      <a href="#achievements"><span>02</span>Achievements</a>
+      <a href="#big-picture"><span>03</span>Big Picture</a>
+      <a href="#details"><span>04</span>Details</a>
+    </nav>
+    <div class="mobile-menu-foot">
+      <a class="btn btn--red btn--wide" href="https://github.com/mananlilawala/kestrel-launcher/releases/latest" target="_blank" rel="noreferrer">
+        <span>Download for Windows</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-win"/></svg>
+      </a>
+      <a class="mobile-github" href="https://github.com/mananlilawala/kestrel-launcher" target="_blank" rel="noreferrer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-github"/></svg>
+        <span>github.com/kestrel-launcher</span>
+      </a>
+    </div>
+  </div>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow hero-eyebrow">
+            <span class="live-dot" aria-hidden="true"></span>
+            Windows game launcher
+            <span class="eyebrow-sep">/</span>
+            Build 0.3.0
+          </p>
+
+          <h1 class="hero-title" aria-label="Every game. One dive.">
+            <span class="title-line"><span>Every game.</span></span>
+            <span class="title-line"><span>One <em>dive.</em></span></span>
+          </h1>
+
+          <p class="hero-lede">
+            Seven storefronts, one library. Every hour and every achievement, kept in
+            one place on your PC. Kestrel does the sweeping so you can get to the playing.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn--red btn--large" href="https://github.com/mananlilawala/kestrel-launcher/releases/latest" target="_blank" rel="noreferrer">
+              <span>Download for Windows</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-win"/></svg>
+            </a>
+            <a class="text-link" href="#library">
+              <span>See the launcher</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>
+            </a>
+          </div>
+
+          <p class="hero-caption">Latest build on GitHub Releases. Windows 10 / 11, x64.</p>
+
+          <dl class="hero-stats">
+            <div class="stat">
+              <dt>Storefronts swept</dt>
+              <dd>07</dd>
+            </div>
+            <div class="stat">
+              <dt>In-game overlay</dt>
+              <dd>Alt+K</dd>
+            </div>
+            <div class="stat">
+              <dt>Library to manage</dt>
+              <dd>01</dd>
+            </div>
+          </dl>
         </div>
 
-        <h1 class="hero-title reveal">
-          Every game you own.<br />
-          <span class="gradient-text">One obsidian launcher.</span>
-        </h1>
+        <div class="hero-stage" id="heroStage" aria-hidden="true">
+          <svg class="radar" viewBox="0 0 640 640" focusable="false">
+            <circle class="radar-ring radar-ring--outer" cx="320" cy="320" r="302" />
+            <circle class="radar-ring" cx="320" cy="320" r="236" />
+            <circle class="radar-ring radar-ring--dash" cx="320" cy="320" r="292" />
+            <path class="radar-cross" d="M18 320h604M320 18v604" />
+            <path class="radar-arc" d="M320 18a302 302 0 0 1 302 302" />
+            <circle class="radar-dot" cx="565" cy="177" r="5" />
+          </svg>
 
-        <p class="hero-sub reveal">
-          Auto-scan installed titles across your drives, unlock real-time achievements with custom
-          sound &amp; popups, and download from your own Hydra-compatible JSON sources at 8× parallel
-          range speed — all stored locally in SQLite.
-        </p>
+          <div class="stage-tag stage-tag--top">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span>Sample library</span>
+            <b>04 / 07</b>
+          </div>
 
-        <div class="hero-cta reveal">
-          <a class="btn btn-primary btn-lg" href="#download">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-            </svg>
-            Download for Windows
-          </a>
-          <a class="btn btn-ghost btn-lg" href="#features">Explore features</a>
-        </div>
-
-        <div class="hero-specs reveal">
-          <span><strong>8×</strong> Parallel Range Engine</span>
-          <span class="spec-sep"></span>
-          <span><strong>SQLite</strong> Local Library &amp; Stats</span>
-          <span class="spec-sep"></span>
-          <span><strong>Tray</strong> Low-RAM Watcher</span>
-          <span class="spec-sep"></span>
-          <span><strong>Zero</strong> Built-in Sources</span>
-        </div>
-
-        <!-- ====================================== LIVE LAUNCHER MOCKUP -->
-        <div class="mockup-shell reveal" id="preview">
-          <div class="mockup-window">
-            <div class="mockup-titlebar">
-              <div class="mockup-nav-arrows">
-                <span>‹</span>
-                <span>›</span>
+          <div class="deck" id="deck">
+            <figure class="deck-card deck-card--a" style="--rot:-8deg;--d:1.25">
+              <div class="deck-inner">
+                <img src="assets/games/celeste.jpg" alt="" width="460" height="215" />
+                <figcaption>
+                  <div><span class="dc-title">Celeste</span><span class="dc-store">Epic</span></div>
+                  <span class="dc-meta">12.4 h</span>
+                </figcaption>
               </div>
-              <div class="mockup-search">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M20 20l-3.5-3.5" />
-                </svg>
-                <span>Search games…</span>
+            </figure>
+            <figure class="deck-card deck-card--b" style="--rot:7deg;--d:.7">
+              <div class="deck-inner">
+                <img src="assets/games/cyberpunk-2077.jpg" alt="" width="460" height="215" />
+                <figcaption>
+                  <div><span class="dc-title">Cyberpunk 2077</span><span class="dc-store">GOG</span></div>
+                  <span class="dc-meta">74.1 h</span>
+                </figcaption>
               </div>
-              <div class="mockup-tabs" role="tablist" aria-label="Launcher views">
-                <button type="button" class="m-tab active" data-tab="discover" role="tab" aria-selected="true">
-                  Home &amp; Discover
-                </button>
-                <button type="button" class="m-tab" data-tab="downloads" role="tab" aria-selected="false">
-                  Downloads (8×)
-                </button>
-                <button type="button" class="m-tab" data-tab="achievements" role="tab" aria-selected="false">
-                  Achievements
-                </button>
+            </figure>
+            <figure class="deck-card deck-card--c" style="--rot:-3deg;--d:1.5">
+              <div class="deck-inner">
+                <img src="assets/games/hades-2.jpg" alt="" width="460" height="215" />
+                <figcaption>
+                  <div><span class="dc-title">Hades II</span><span class="dc-store">Steam</span></div>
+                  <span class="dc-meta">31.8 h</span>
+                </figcaption>
+              </div>
+            </figure>
+            <figure class="deck-card deck-card--d" style="--rot:5deg;--d:.95">
+              <div class="deck-inner">
+                <img src="assets/games/elden-ring.jpg" alt="" width="460" height="215" />
+                <span class="dc-flag">Now playing</span>
+                <figcaption>
+                  <div><span class="dc-title">Elden Ring</span><span class="dc-store">Steam</span></div>
+                  <span class="dc-meta">128.6 h</span>
+                </figcaption>
+              </div>
+            </figure>
+          </div>
+
+          <div class="stage-tag stage-tag--bottom">
+            <span>Auto-scan</span>
+            <b>07 / 07</b>
+          </div>
+        </div>
+      </div>
+
+      <div class="wrap hero-foot">
+        <span class="hero-foot-label">Built for the library you already have</span>
+        <span class="hero-foot-line" aria-hidden="true"></span>
+        <a class="hero-foot-scroll" href="#library">
+          <span>Scroll to inspect</span>
+          <span class="scroll-rule" aria-hidden="true"></span>
+        </a>
+      </div>
+    </section>
+
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <span>One library</span><i></i>
+        <span>Seven storefronts</span><i></i>
+        <span>Discord RPC</span><i></i>
+        <span>Every achievement</span><i></i>
+        <span>Hours, counted</span><i></i>
+        <span>Big Picture</span><i></i>
+        <span>Less tab-hopping</span><i></i>
+        <span>One library</span><i></i>
+        <span>Seven storefronts</span><i></i>
+        <span>Discord RPC</span><i></i>
+        <span>Every achievement</span><i></i>
+        <span>Hours, counted</span><i></i>
+        <span>Big Picture</span><i></i>
+        <span>Less tab-hopping</span><i></i>
+      </div>
+    </div>
+
+    <section class="section library" id="library">
+      <div class="wrap">
+        <header class="section-head">
+          <div class="section-head-main">
+            <p class="section-id" data-reveal>[ 01 — The library ]</p>
+            <h2 class="section-title" data-reveal>Seven storefronts.<br><span class="dim">Zero scavenger hunts.</span></h2>
+          </div>
+          <div class="section-aside" data-reveal>
+            <p>Steam, Epic, GOG, EA, Ubisoft, Riot and Xbox Games, walked in one pass. Installed games appear with their art, hours and achievements already attached.</p>
+            <ul class="source-list" aria-label="Supported storefronts">
+              <li>Steam</li>
+              <li>Epic</li>
+              <li>GOG</li>
+              <li>EA</li>
+              <li>Ubisoft</li>
+              <li>Riot</li>
+              <li>Xbox</li>
+            </ul>
+          </div>
+        </header>
+
+        <div class="demo-wrap" data-reveal>
+          <div class="demo-meta">
+            <span><span class="live-dot" aria-hidden="true"></span>Interactive sample</span>
+            <span class="demo-meta-right">Not a screenshot <i aria-hidden="true"></i> built from the real product</span>
+          </div>
+
+          <div class="launcher" id="launcher">
+            <div class="launcher-bar">
+              <div class="launcher-ident">
+                <span class="launcher-mark" aria-hidden="true"><svg viewBox="0 0 1024 1024"><use href="#i-mark"/></svg></span>
+                <span class="launcher-name">Kestrel</span>
+                <span class="launcher-ver">0.3.0</span>
+              </div>
+              <label class="launcher-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+                <input id="demoSearch" type="search" placeholder="Search your library" aria-label="Search the sample library" autocomplete="off" spellcheck="false" />
+                <kbd>Ctrl K</kbd>
+              </label>
+              <div class="launcher-wins" aria-hidden="true">
+                <span></span><span></span><span></span>
               </div>
             </div>
 
-            <div class="mockup-body">
-              <aside class="mockup-sidebar">
-                <div class="m-brand">
-                  <svg viewBox="0 0 1024 1024" class="m-brand-icon" aria-hidden="true">
-                    <path d="M512 292 L150 430 L420 548 L470 650 L470 762 L512 722 L554 762 L554 650 L604 548 L874 430 Z" fill="currentColor" />
-                  </svg>
-                  <span>KESTREL</span>
+            <div class="launcher-body">
+              <aside class="launcher-side">
+                <div class="profile">
+                  <span class="avatar">PL</span>
+                  <span class="profile-copy"><b>Player One</b><small>Local profile</small></span>
+                  <span class="profile-more" aria-hidden="true">•••</span>
                 </div>
-                <div class="m-nav-list">
-                  <span class="m-nav-item active" data-link="discover">Home</span>
-                  <span class="m-nav-item" data-link="discover">Discover</span>
-                  <span class="m-nav-item" data-link="achievements">Library</span>
-                  <span class="m-nav-item" data-link="downloads">Downloads</span>
-                  <span class="m-nav-item">Friends</span>
-                  <span class="m-nav-item">Settings</span>
+
+                <div class="side-nav" role="tablist" aria-label="Sample launcher views" aria-orientation="vertical">
+                  <button class="side-tab is-active" id="tab-library" type="button" role="tab" aria-selected="true" aria-controls="panel-library" tabindex="0" data-tab="library">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-grid"/></svg>
+                    <span>Library</span>
+                    <b>06</b>
+                  </button>
+                  <button class="side-tab" id="tab-achievements" type="button" role="tab" aria-selected="false" aria-controls="panel-achievements" tabindex="-1" data-tab="achievements">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trophy"/></svg>
+                    <span>Achievements</span>
+                    <b>186</b>
+                  </button>
                 </div>
-                <div class="m-side-games">
-                  <span class="m-side-label">MY LIBRARY</span>
-                  <div class="m-side-row">
-                    <img src="img/games/elden-ring.jpg" alt="" />
-                    <span>Elden Ring</span>
+
+                <div class="side-quiet">
+                  <div class="side-static">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-monitor"/></svg>
+                    <span>Big Picture</span>
+                    <kbd>F11</kbd>
                   </div>
-                  <div class="m-side-row">
-                    <img src="img/games/cyberpunk-2077.jpg" alt="" />
-                    <span>Cyberpunk 2077</span>
-                  </div>
-                  <div class="m-side-row">
-                    <img src="img/games/hades-2.jpg" alt="" />
-                    <span>Hades II</span>
+                  <div class="side-scan">
+                    <span class="scan-state"><i aria-hidden="true"></i>7 sources connected</span>
+                    <span class="side-scan-line"><i></i></span>
+                    <span class="side-scan-meta">SQLite / local</span>
                   </div>
                 </div>
               </aside>
 
-              <!-- TAB 1: HOME & DISCOVER -->
-              <div class="mockup-content active" data-panel="discover">
-                <div class="m-hero-card">
-                  <img src="img/games/elden-ring.jpg" alt="Elden Ring" class="m-hero-bg" />
-                  <div class="m-hero-scrim"></div>
-                  <div class="m-hero-copy">
-                    <span class="m-pill">● Featured</span>
-                    <h3>Elden Ring</h3>
-                    <p>Browse the catalogue, track achievements from any install, and launch in one click.</p>
-                    <div class="m-hero-btns">
-                      <span class="m-btn primary">Play · 38.2h</span>
-                      <span class="m-btn">Download options</span>
+              <div class="launcher-main">
+                <section class="demo-panel is-active" id="panel-library" role="tabpanel" aria-labelledby="tab-library" tabindex="0" data-panel="library">
+                  <div class="spotlight" id="spotlight">
+                    <img class="spot-art" id="spotArt" src="assets/games/elden-ring.jpg" alt="" width="460" height="215" />
+                    <div class="spot-shade" aria-hidden="true"></div>
+                    <div class="spot-content">
+                      <span class="spot-kicker" id="spotKicker">Continue playing</span>
+                      <h3 id="spotTitle">Elden Ring</h3>
+                      <p id="spotMeta">Steam &middot; 128.6 hours &middot; 42 / 42 achievements</p>
+                      <div class="spot-progress" aria-hidden="true"><span id="spotProgress" style="width:100%"></span></div>
+                      <button class="demo-launch" id="demoLaunch" type="button">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"/></svg>
+                        <span>Launch game</span>
+                      </button>
+                    </div>
+                    <div class="spot-side" aria-hidden="true">
+                      <span>Last played</span>
+                      <b id="spotLast">2h ago</b>
+                      <i></i>
+                      <span>Collection</span>
+                      <b>Soulslike</b>
                     </div>
                   </div>
-                </div>
 
-                <div class="m-row-head">
-                  <span>Trending &amp; Library</span>
-                  <span class="m-muted">Catalogue · Live artwork</span>
-                </div>
-                <div class="m-poster-grid">
-                  <div class="m-poster">
-                    <img src="img/games/cyberpunk-2077.jpg" alt="Cyberpunk 2077" />
-                    <span>Cyberpunk 2077</span>
+                  <div class="shelf-head">
+                    <span>All games <b id="shelfCount">06</b></span>
+                    <span>Recent <i aria-hidden="true">↓</i></span>
                   </div>
-                  <div class="m-poster">
-                    <img src="img/games/baldurs-gate-3.jpg" alt="Baldur's Gate 3" />
-                    <span>Baldur's Gate 3</span>
-                  </div>
-                  <div class="m-poster">
-                    <img src="img/games/hades-2.jpg" alt="Hades II" />
-                    <span>Hades II</span>
-                  </div>
-                  <div class="m-poster">
-                    <img src="img/games/hollow-knight.jpg" alt="Hollow Knight" />
-                    <span>Hollow Knight</span>
-                  </div>
-                  <div class="m-poster">
-                    <img src="img/games/celeste.jpg" alt="Celeste" />
-                    <span>Celeste</span>
-                  </div>
-                </div>
-              </div>
 
-              <!-- TAB 2: DOWNLOADS -->
-              <div class="mockup-content" data-panel="downloads">
-                <div class="m-dl-header">
-                  <div>
-                    <h3>Downloads</h3>
-                    <p>8-connection parallel range engine · Persistent pause &amp; resume</p>
+                  <div class="demo-grid" id="demoGrid">
+                    <button class="demo-card is-active" type="button" data-game="elden-ring" data-title="Elden Ring" data-store="Steam" data-hours="128.6" data-ach="42 / 42" data-pct="100" data-last="2h ago" data-kicker="Continue playing" aria-label="Show Elden Ring in the sample spotlight">
+                      <img src="assets/games/elden-ring.jpg" alt="" width="460" height="215" loading="lazy" />
+                      <span class="demo-card-copy"><b>Elden Ring</b><small>Steam</small></span>
+                    </button>
+                    <button class="demo-card" type="button" data-game="cyberpunk-2077" data-title="Cyberpunk 2077" data-store="GOG" data-hours="74.1" data-ach="31 / 45" data-pct="69" data-last="Yesterday" data-kicker="Continue playing" aria-label="Show Cyberpunk 2077 in the sample spotlight">
+                      <img src="assets/games/cyberpunk-2077.jpg" alt="" width="460" height="215" loading="lazy" />
+                      <span class="demo-card-copy"><b>Cyberpunk 2077</b><small>GOG</small></span>
+                    </button>
+                    <button class="demo-card" type="button" data-game="hades-2" data-title="Hades II" data-store="Steam" data-hours="31.8" data-ach="18 / 32" data-pct="56" data-last="3d ago" data-kicker="Continue playing" aria-label="Show Hades II in the sample spotlight">
+                      <img src="assets/games/hades-2.jpg" alt="" width="460" height="215" loading="lazy" />
+                      <span class="demo-card-copy"><b>Hades II</b><small>Steam</small></span>
+                    </button>
+                    <button class="demo-card" type="button" data-game="hollow-knight" data-title="Hollow Knight" data-store="Steam" data-hours="42.0" data-ach="58 / 63" data-pct="92" data-last="1w ago" data-kicker="Continue playing" aria-label="Show Hollow Knight in the sample spotlight">
+                      <img src="assets/games/hollow-knight.jpg" alt="" width="460" height="215" loading="lazy" />
+                      <span class="demo-card-copy"><b>Hollow Knight</b><small>Steam</small></span>
+                    </button>
+                    <button class="demo-card" type="button" data-game="stardew-valley" data-title="Stardew Valley" data-store="GOG" data-hours="96.3" data-ach="21 / 49" data-pct="43" data-last="2w ago" data-kicker="Continue playing" aria-label="Show Stardew Valley in the sample spotlight">
+                      <img src="assets/games/stardew-valley.jpg" alt="" width="460" height="215" loading="lazy" />
+                      <span class="demo-card-copy"><b>Stardew Valley</b><small>GOG</small></span>
+                    </button>
+                    <button class="demo-card" type="button" data-game="celeste" data-title="Celeste" data-store="Epic" data-hours="12.4" data-ach="8 / 22" data-pct="36" data-last="1mo ago" data-kicker="Continue playing" aria-label="Show Celeste in the sample spotlight">
+                      <img src="assets/games/celeste.jpg" alt="" width="460" height="215" loading="lazy" />
+                      <span class="demo-card-copy"><b>Celeste</b><small>Epic</small></span>
+                    </button>
                   </div>
-                  <span class="m-pill">124.8 MB/s</span>
-                </div>
+                </section>
 
-                <div class="m-dl-card">
-                  <img src="img/games/baldurs-gate-3.jpg" alt="Baldur's Gate 3" />
-                  <div class="m-dl-info">
-                    <div class="m-dl-top">
-                      <strong>Baldur's Gate 3</strong>
-                      <span class="m-source-tag">Custom JSON Source</span>
-                    </div>
-                    <div class="m-dl-bar"><span style="width: 68%"></span></div>
-                    <div class="m-dl-meta">
-                      <span>74.2 GB / 109.1 GB · 8 range workers active</span>
-                      <span>68% · 4m 45s left</span>
-                    </div>
-                  </div>
-                  <span class="m-btn">Pause</span>
-                </div>
-
-                <div class="m-dl-card">
-                  <img src="img/games/stardew-valley.jpg" alt="Stardew Valley" />
-                  <div class="m-dl-info">
-                    <div class="m-dl-top">
-                      <strong>Stardew Valley</strong>
-                      <span class="m-source-tag">Paused · .part.meta saved</span>
-                    </div>
-                    <div class="m-dl-bar"><span style="width: 42%"></span></div>
-                    <div class="m-dl-meta">
-                      <span>268 MB / 640 MB · Ready for instant HTTP Range resume</span>
-                      <span>Paused</span>
-                    </div>
-                  </div>
-                  <span class="m-btn primary">Resume</span>
-                </div>
-              </div>
-
-              <!-- TAB 3: ACHIEVEMENTS -->
-              <div class="mockup-content" data-panel="achievements">
-                <div class="m-dl-header">
-                  <div>
-                    <h3>Real-Time Achievements</h3>
-                    <p>Goldberg, CODEX, OnlineFix &amp; Steam schemas · Tray watcher</p>
-                  </div>
-                  <span class="m-pill">34 / 42 Unlocked</span>
-                </div>
-
-                <div class="m-ach-toast">
-                  <img src="img/games/hollow-knight.jpg" alt="Hollow Knight" />
-                  <div>
-                    <span class="m-ach-eyebrow">ACHIEVEMENT UNLOCKED · HOLLOW KNIGHT</span>
-                    <strong>Pure Completion</strong>
-                    <span class="m-muted">Achieve 112% game completion and finish the game</span>
-                  </div>
-                  <span class="m-pill">1.8%</span>
-                </div>
-
-                <div class="m-ach-grid">
-                  <div class="m-ach-row">
-                    <img src="img/games/elden-ring.jpg" alt="" />
+                <section class="demo-panel" id="panel-achievements" role="tabpanel" aria-labelledby="tab-achievements" tabindex="0" data-panel="achievements" hidden>
+                  <div class="panel-head">
                     <div>
-                      <strong>Elden Lord</strong>
-                      <span>Unlocked · Yesterday</span>
+                      <span class="panel-kicker">The record</span>
+                      <h3>Achievements</h3>
+                    </div>
+                    <div class="panel-points">
+                      <span>Kestrel points</span>
+                      <b>3,184</b>
                     </div>
                   </div>
-                  <div class="m-ach-row">
-                    <img src="img/games/celeste.jpg" alt="" />
-                    <div>
-                      <strong>Sever the Skyline</strong>
-                      <span>Unlocked · 3 days ago</span>
+
+                  <div class="ach-summary">
+                    <div class="ach-ring" style="--pct:63"><span>63<small>%</small></span></div>
+                    <div class="ach-summary-copy">
+                      <span>Unlocked across 6 games</span>
+                      <b>186 <small>/ 312</small></b>
+                      <div class="ach-mini"><span style="width:63%"></span></div>
+                      <p>Steam schemas, local saves and emulator files, merged into one ledger.</p>
+                    </div>
+                    <div class="ach-summary-side">
+                      <span>Latest unlock</span>
+                      <b>Ashen Victory</b>
+                      <small>Elden Ring &middot; 2h ago</small>
                     </div>
                   </div>
-                  <div class="m-ach-row">
-                    <img src="img/games/terraria.jpg" alt="" />
-                    <div>
-                      <strong>Slayer of Worlds</strong>
-                      <span>Unlocked · Last week</span>
+
+                  <div class="ach-list">
+                    <div class="ach-row">
+                      <span class="ach-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trophy"/></svg></span>
+                      <div class="ach-copy"><b>Ashen Victory</b><span>Elden Ring</span></div>
+                      <span class="rarity">Rare</span>
+                      <span class="ach-pts">+250</span>
+                    </div>
+                    <div class="ach-row">
+                      <span class="ach-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg></span>
+                      <div class="ach-copy"><b>Night City Legend</b><span>Cyberpunk 2077</span></div>
+                      <span class="rarity">Rare</span>
+                      <span class="ach-pts">+200</span>
+                    </div>
+                    <div class="ach-row">
+                      <span class="ach-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg></span>
+                      <div class="ach-copy"><b>Strawberry Summit</b><span>Celeste</span></div>
+                      <span class="rarity">Common</span>
+                      <span class="ach-pts">+50</span>
                     </div>
                   </div>
-                  <div class="m-ach-row">
-                    <img src="img/games/cyberpunk-2077.jpg" alt="" />
-                    <div>
-                      <strong>The Sun</strong>
-                      <span>Unlocked · 2 weeks ago</span>
-                    </div>
-                  </div>
-                </div>
+                </section>
               </div>
             </div>
           </div>
-        </div>
-      </section>
 
-      <!-- ======================================================= BENTO GRID -->
-      <section class="section container" id="features">
-        <div class="section-head reveal">
-          <span class="section-eyebrow">BUILT FOR SPEED &amp; CONTROL</span>
-          <h2>Everything a modern launcher needs.<br />Nothing it doesn’t.</h2>
+          <p class="demo-note"><span class="live-dot" aria-hidden="true"></span>Interactive sample. The native app is seeded by your own drives. <a href="#download">Get Kestrel</a></p>
         </div>
 
-        <div class="bento-grid">
-          <article class="bento-card bento-wide reveal">
-            <div class="bento-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-              </svg>
+        <div class="feature-grid scan-row">
+          <div class="feature-copy" data-reveal>
+            <p class="section-id">[ 01.1 — The sweep ]</p>
+            <h2 class="feature-title">It already knows<br>what you own.</h2>
+            <p class="feature-lede">Kestrel walks seven launcher roots on launch &mdash; no folder-by-folder database entry. If a game is installed, it lands on the shelf with its title, art and storefront attached.</p>
+            <div class="feature-points">
+              <div><span>01</span><p><b>Seven roots, one pass.</b> Steam, Epic, GOG, EA, Ubisoft, Riot and Xbox Games.</p></div>
+              <div><span>02</span><p><b>Art filled in.</b> SteamGridDB covers step in when a store hands over a gray box.</p></div>
+              <div><span>03</span><p><b>One local shelf.</b> The whole library lives in a SQLite file on your PC.</p></div>
             </div>
-            <h3>8-Connection Parallel Downloader</h3>
-            <p>
-              Import Hydra-compatible <code>.json</code> sources from any URL or local file. Kestrel
-              splits large transfers across 8 HTTP range workers, tracks completed byte ranges in
-              <code>.part.meta</code>, and resumes seamlessly after pauses or restarts.
-            </p>
-            <div class="bento-tags">
-              <span>8× Range Workers</span>
-              <span>HTTP Range Resume</span>
-              <span>Browser Check Resolver</span>
-            </div>
-          </article>
-
-          <article class="bento-card reveal">
-            <div class="bento-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M8 21h8m-4-4v4m-5-9a5 5 0 0 0 10 0V4H7v8zM7 6H4v2a3 3 0 0 0 3 3m10-5h3v2a3 3 0 0 1-3 3" />
-              </svg>
-            </div>
-            <h3>Live Achievement Popups</h3>
-            <p>
-              Watches Goldberg, CODEX, OnlineFix, and Steam achievement files in real time —
-              playing a crisp chime and sliding in an overlay toast at your chosen screen corner.
-            </p>
-            <div class="bento-tags">
-              <span>Real-time Watcher</span>
-              <span>Custom Position</span>
-            </div>
-          </article>
-
-          <article class="bento-card reveal">
-            <div class="bento-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="7" height="7" rx="1.5" />
-                <rect x="14" y="4" width="7" height="7" rx="1.5" />
-                <rect x="3" y="13" width="7" height="7" rx="1.5" />
-                <rect x="14" y="13" width="7" height="7" rx="1.5" />
-              </svg>
-            </div>
-            <h3>Auto-Scan &amp; External Tracking</h3>
-            <p>
-              Detects Steam, Epic, GOG, and custom folder installs automatically. Launch from Kestrel
-              or directly from your desktop — playtime is still recorded accurately.
-            </p>
-            <div class="bento-tags">
-              <span>One-Click Scan</span>
-              <span>SteamGridDB Covers</span>
-            </div>
-          </article>
-
-          <article class="bento-card reveal">
-            <div class="bento-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M15.5 8.5l-2.2 5.3-5.3 2.2 2.2-5.3z" />
-              </svg>
-            </div>
-            <h3>Full Catalogue &amp; Trailers</h3>
-            <p>
-              Browse Trending, Top Rated, and New Releases with HD artwork, descriptions, genres,
-              screenshots, and trailers — all without bloat.
-            </p>
-            <div class="bento-tags">
-              <span>Instant Search</span>
-              <span>HD Artwork</span>
-            </div>
-          </article>
-
-          <article class="bento-card reveal">
-            <div class="bento-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-            </div>
-            <h3>Friends &amp; Discord Presence</h3>
-            <p>
-              See what friends are playing and when they were last active, send messages, switch
-              local profiles, and broadcast your current game to Discord RPC.
-            </p>
-            <div class="bento-tags">
-              <span>Discord RPC</span>
-              <span>Friends &amp; Chat</span>
-            </div>
-          </article>
-
-          <article class="bento-card bento-wide reveal">
-            <div class="bento-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83" />
-              </svg>
-            </div>
-            <h3>One Theme: Red, Dark and White</h3>
-            <p>
-              Kestrel ships one calm look. Near-black surfaces, crisp white text and a single red
-              accent carry every screen, so nothing pulls your eye away from the art. Close to tray
-              anytime to keep RAM ultra-low.
-            </p>
-            <div class="bento-tags">
-              <span>Red Accent</span>
-              <span>Tray Background Mode</span>
-              <span>Low Memory Footprint</span>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <!-- ============================================= DOWNLOADER SPOTLIGHT -->
-      <section class="section container" id="downloader">
-        <div class="spotlight-split reveal">
-          <div class="spotlight-copy">
-            <span class="section-eyebrow">BRING YOUR OWN SOURCES</span>
-            <h2>Fast parallel downloads, zero lock-in.</h2>
-            <p>
-              Kestrel ships with <strong>zero built-in download sources</strong>. Add your own
-              Hydra-compatible JSON feeds in Settings or Downloads, and Kestrel matches releases
-              directly onto each game’s detail page.
-            </p>
-            <ul class="check-list">
-              <li>8-connection range splitting for maximum bandwidth saturation</li>
-              <li>Persistent <code>.part.meta</code> byte-range state survives pauses &amp; restarts</li>
-              <li>Automatic browser verification flow when a host requires a human check</li>
-              <li>One-click folder selection and direct Windows Explorer reveal</li>
-            </ul>
           </div>
 
-          <div class="spotlight-card-panel">
-            <div class="spec-window">
-              <div class="spec-window-head">
-                <span class="spec-title">Range Transfer Pipeline</span>
-                <span class="m-pill">Active · 8 Workers</span>
-              </div>
-              <div class="worker-bars">
-                <div class="w-row"><span>Worker 01</span><div class="w-track"><i style="width: 92%"></i></div><em>18.4 MB/s</em></div>
-                <div class="w-row"><span>Worker 02</span><div class="w-track"><i style="width: 84%"></i></div><em>16.9 MB/s</em></div>
-                <div class="w-row"><span>Worker 03</span><div class="w-track"><i style="width: 79%"></i></div><em>15.2 MB/s</em></div>
-                <div class="w-row"><span>Worker 04</span><div class="w-track"><i style="width: 88%"></i></div><em>17.1 MB/s</em></div>
-                <div class="w-row"><span>Worker 05–08</span><div class="w-track"><i style="width: 74%"></i></div><em>57.2 MB/s</em></div>
-              </div>
-              <div class="spec-foot">
-                <span>State: <code>schedule-i.rar.part.meta</code></span>
-                <span>Resumable: <strong>HTTP 206</strong></span>
-              </div>
+          <div class="scan-card" data-reveal>
+            <div class="scan-head">
+              <span class="scan-title"><i aria-hidden="true"></i>Scan / all roots</span>
+              <span class="scan-tag">Sample drive</span>
+            </div>
+            <div class="scan-rows">
+              <div class="scan-row-item" style="--i:0"><span class="scan-src">Steam</span><span class="scan-dots" aria-hidden="true"></span><span class="scan-count">214</span><span class="scan-check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="scan-row-item" style="--i:1"><span class="scan-src">Epic Games</span><span class="scan-dots" aria-hidden="true"></span><span class="scan-count">38</span><span class="scan-check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="scan-row-item" style="--i:2"><span class="scan-src">GOG Galaxy</span><span class="scan-dots" aria-hidden="true"></span><span class="scan-count">21</span><span class="scan-check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="scan-row-item" style="--i:3"><span class="scan-src">EA app</span><span class="scan-dots" aria-hidden="true"></span><span class="scan-count">09</span><span class="scan-check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="scan-row-item" style="--i:4"><span class="scan-src">Ubisoft</span><span class="scan-dots" aria-hidden="true"></span><span class="scan-count">07</span><span class="scan-check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="scan-row-item" style="--i:5"><span class="scan-src">Riot Games</span><span class="scan-dots" aria-hidden="true"></span><span class="scan-count">03</span><span class="scan-check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="scan-row-item" style="--i:6"><span class="scan-src">Xbox Games</span><span class="scan-dots" aria-hidden="true"></span><span class="scan-count">06</span><span class="scan-check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+            </div>
+            <div class="scan-foot">
+              <span class="scan-progress" aria-hidden="true"><i></i></span>
+              <div class="scan-sum"><span>7 / 7 roots</span><b>298 games found</b></div>
             </div>
           </div>
         </div>
-      </section>
-
-      <!-- ============================================================= FAQ -->
-      <section class="section container" id="faq">
-        <div class="section-head reveal">
-          <span class="section-eyebrow">FAQ</span>
-          <h2>Common questions</h2>
-        </div>
-
-        <div class="faq-list reveal">
-          <details class="faq-item" open>
-            <summary>Does Kestrel include any built-in game sources or downloads?</summary>
-            <p>
-              No. Kestrel ships with zero built-in download sources. You control which Hydra-compatible
-              JSON sources you import, and you can sync or remove them anytime.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>How does Kestrel track playtime and achievements?</summary>
-            <p>
-              A lightweight Rust background watcher monitors running game executables and local
-              achievement schemas (Goldberg, CODEX, OnlineFix, and Steam), storing all sessions and
-              unlocked trophies in local SQLite.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>What happens if I pause a download or close Kestrel?</summary>
-            <p>
-              Active downloads save completed byte ranges to a <code>.part.meta</code> file alongside
-              the partial download. Clicking Resume picks up from the saved ranges using HTTP Range
-              requests without starting over.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Can I run Kestrel minimized in the system tray?</summary>
-            <p>
-              Yes. Closing the window minimizes Kestrel to the Windows tray so achievement watching
-              and playtime tracking keep running with minimal memory usage.
-            </p>
-          </details>
-        </div>
-      </section>
-
-      <!-- ======================================================== DOWNLOAD -->
-      <section class="section container" id="download">
-        <div class="download-cta reveal">
-          <span class="section-eyebrow">READY FOR WINDOWS 10 / 11</span>
-          <h2>Get Kestrel v0.1.3</h2>
-          <p>
-            Lightweight Tauri 2 + Rust desktop client. Local SQLite storage, zero forced accounts,
-            and instant theme switching.
-          </p>
-          <div class="hero-cta">
-            <a class="btn btn-primary btn-lg" href="#top">Download Installer (.exe / .msi)</a>
-            <a class="btn btn-ghost btn-lg" href="#preview">Back to Preview</a>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <footer class="footer container">
-      <div class="footer-left">
-        <span class="brand-name">KESTREL</span>
-        <span class="footer-muted">Hydra-inspired game launcher · Built with Rust &amp; Tauri 2</span>
       </div>
-      <div class="footer-links">
-        <a href="#preview">Preview</a>
-        <a href="#features">Features</a>
-        <a href="#downloader">Downloader</a>
-        <a href="#faq">FAQ</a>
-      </div>
-    </footer>
+    </section>
 
-    <script src="app.js"></script>
-  </body>
+    <section class="section achievements" id="achievements">
+      <div class="wrap feature-grid">
+        <div class="feature-copy" data-reveal>
+          <p class="section-id">[ 02 — Achievements ]</p>
+          <h2 class="feature-title">Trophies that<br>actually land.</h2>
+          <p class="feature-lede">Steam&rsquo;s public achievement schemas, local save files and emulator data, merged into one ledger. When something unlocks, a crisp desktop popup lands where you told it to &mdash; not in some other app.</p>
+          <ul class="spec-list">
+            <li><span>Sources</span><b>Steam + local saves</b></li>
+            <li><span>Popup</span><b>Any screen corner</b></li>
+            <li><span>Reward</span><b>Kestrel points</b></li>
+            <li><span>History</span><b>One ledger</b></li>
+          </ul>
+        </div>
+
+        <div class="ach-visual" data-reveal>
+          <div class="ach-toast">
+            <div class="ach-toast-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trophy"/></svg></div>
+            <div class="ach-toast-copy">
+              <span>Achievement unlocked &middot; Elden Ring</span>
+              <b>Ashen Victory</b>
+            </div>
+            <span class="ach-toast-pts">+250</span>
+          </div>
+
+          <div class="achievement-table">
+            <div class="table-head"><span>The ledger</span><span>Points</span></div>
+            <div class="table-row">
+              <span class="ach-tile ach-tile--sm"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg></span>
+              <div><b>Night City Legend</b><small>Cyberpunk 2077 &middot; GOG</small></div>
+              <span class="rarity">Rare</span>
+              <span class="ach-pts">+200</span>
+            </div>
+            <div class="table-row">
+              <span class="ach-tile ach-tile--sm"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg></span>
+              <div><b>Strawberry Summit</b><small>Celeste &middot; Epic</small></div>
+              <span class="rarity">Common</span>
+              <span class="ach-pts">+50</span>
+            </div>
+            <div class="table-row">
+              <span class="ach-tile ach-tile--sm"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg></span>
+              <div><b>Pale King&rsquo;s Welcome</b><small>Hollow Knight &middot; Steam</small></div>
+              <span class="rarity">Ultra rare</span>
+              <span class="ach-pts">+500</span>
+            </div>
+          </div>
+
+          <div class="points-strip">
+            <span>Kestrel points</span>
+            <b>3,184</b>
+            <span class="points-note">Every unlock, one number</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="big-picture" id="big-picture">
+      <div class="wrap bp-grid">
+        <div class="bp-keys" data-reveal aria-hidden="true">
+          <div class="key key--f11"><span>F11</span><i>Full screen</i></div>
+          <div class="key-cluster">
+            <div class="key key--arrow key--up">↑</div>
+            <div class="arrow-row">
+              <div class="key key--arrow">←</div>
+              <div class="key key--arrow">↓</div>
+              <div class="key key--arrow">→</div>
+            </div>
+          </div>
+          <div class="key key--enter"><span>Enter</span><i>Play</i></div>
+          <div class="key key--esc"><span>Esc</span><i>Leave</i></div>
+          <div class="bp-annotation"><span aria-hidden="true"></span>Keyboard or gamepad. No mouse required.</div>
+        </div>
+
+        <div class="bp-copy" data-reveal>
+          <p class="section-id section-id--light">[ 04 — Big Picture ]</p>
+          <h2 class="bp-title">Ten feet back.<br>Still in command.</h2>
+          <p class="bp-lede">Press F11 and Kestrel becomes a couch UI: one hero game, big tiles, no sidebar. Arrow keys or a gamepad move the selection. Enter launches. Esc gets you out.</p>
+          <ul class="bp-list">
+            <li><span>01</span>Full-screen hero art, one game at a time</li>
+            <li><span>02</span>Gamepad and arrow-key navigation</li>
+            <li><span>03</span>Your points and the clock stay in view</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section details" id="details">
+      <div class="wrap">
+        <header class="section-head section-head--tight">
+          <div class="section-head-main">
+            <p class="section-id" data-reveal>[ 05 — The details ]</p>
+            <h2 class="section-title" data-reveal>The fine print,<br><span class="dim">promoted.</span></h2>
+          </div>
+          <div class="section-aside" data-reveal>
+            <p>How long it takes. What it looks like. What your machine will do with it. The things a launcher usually leaves blank, Kestrel fills in.</p>
+          </div>
+        </header>
+
+        <div class="bento">
+          <article class="bento-card bento-card--time" data-reveal>
+            <div class="bento-copy">
+              <p class="bento-kicker">HowLongToBeat</p>
+              <h3>Know the length before you commit.</h3>
+              <p>Main story, main plus extras and completionist times, pulled in when you open a game.</p>
+            </div>
+            <div class="hltb">
+              <div class="hltb-row"><span>Main</span><div class="hltb-track"><i style="--w:32%"></i></div><b>18h</b></div>
+              <div class="hltb-row"><span>+ extras</span><div class="hltb-track"><i style="--w:58%"></i></div><b>34h</b></div>
+              <div class="hltb-row"><span>100%</span><div class="hltb-track"><i style="--w:94%"></i></div><b>62h</b></div>
+              <span class="sample-tag">Sample data</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--art" data-reveal>
+            <img src="assets/games/hollow-knight.jpg" alt="Hollow Knight cover art" width="460" height="215" loading="lazy" />
+            <div class="art-shade" aria-hidden="true"></div>
+            <div class="bento-copy bento-copy--over">
+              <p class="bento-kicker">SteamGridDB</p>
+              <h3>No gray boxes.</h3>
+              <p>Portrait and landscape art filled in from SteamGridDB whenever a store gives us nothing.</p>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--fps" data-reveal>
+            <p class="bento-kicker">Frame estimate</p>
+            <h3>A forecast for your frames.</h3>
+            <p>Kestrel reads your GPU and the game&rsquo;s recommended specs, then estimates what to expect.</p>
+            <div class="fps">
+              <div class="fps-head"><span>Your device</span><b>92 <small>fps</small></b></div>
+              <div class="fps-track"><i style="--w:74%"></i><em style="--w:74%"></em></div>
+              <div class="fps-scale"><span>30</span><span>60</span><span>120</span><span>High</span></div>
+              <span class="sample-tag">Sample device</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--time-record" data-reveal>
+            <p class="bento-kicker">Playtime</p>
+            <h3>Hours, accounted for.</h3>
+            <p>Launch and stop events become sessions. Sessions become a record you can actually trust.</p>
+            <div class="week" aria-hidden="true">
+              <span style="--h:34%"><i>M</i></span>
+              <span style="--h:62%"><i>T</i></span>
+              <span style="--h:18%"><i>W</i></span>
+              <span style="--h:88%"><i>T</i></span>
+              <span style="--h:46%"><i>F</i></span>
+              <span style="--h:70%"><i>S</i></span>
+              <span style="--h:54%"><i>S</i></span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--shelves" data-reveal>
+            <p class="bento-kicker">Collections</p>
+            <h3>Shelves of your own.</h3>
+            <p>Sort by mood, not store genre. A collection for comfort games. One for co-op night. One for the backlog you keep avoiding.</p>
+            <div class="chips">
+              <span>Comfort</span>
+              <span>Co-op night</span>
+              <span>Backlog</span>
+              <span class="chip-plus" aria-hidden="true">+</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--export" data-reveal>
+            <p class="bento-kicker">Portable by default</p>
+            <h3>Your data, out in the open.</h3>
+            <p>The library lives in a local SQLite file and exports to JSON whenever you want a copy.</p>
+            <div class="file-card">
+              <span class="file-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-file"/></svg></span>
+              <div><b>kestrel-library.json</b><small>Library export &middot; ready</small></div>
+              <span class="file-arrow" aria-hidden="true">↗</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" id="download">
+      <div class="wrap cta-grid">
+        <div class="cta-copy" data-reveal>
+          <p class="section-id">[ 06 — Get it ]</p>
+          <h2 class="cta-title">Your library<br>is already here.</h2>
+          <p class="cta-lede">Download the latest Windows build from GitHub Releases. Kestrel picks up the games you already own on its first sweep.</p>
+          <div class="cta-actions">
+            <a class="btn btn--red btn--large" href="https://github.com/mananlilawala/kestrel-launcher/releases/latest" target="_blank" rel="noreferrer">
+              <span>Download for Windows</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-win"/></svg>
+            </a>
+            <a class="btn btn--ghost btn--large" href="https://github.com/mananlilawala/kestrel-launcher" target="_blank" rel="noreferrer">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-github"/></svg>
+              <span>View on GitHub</span>
+            </a>
+          </div>
+          <p class="cta-meta"><span>Windows 10 / 11</span><span>x64</span><span>Version 0.3.0</span></p>
+        </div>
+
+        <div class="cta-mark" aria-hidden="true">
+          <svg viewBox="0 0 1024 1024"><use href="#i-mark"/></svg>
+          <span class="cta-ring"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap">
+      <div class="foot-top">
+        <div class="foot-brand">
+          <a class="brand" href="#top" aria-label="Kestrel, back to top">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 1024 1024"><use href="#i-mark"/></svg></span>
+            <span class="brand-word">Kestrel</span>
+          </a>
+          <p>One launcher for the library you already have. Built for Windows.</p>
+        </div>
+
+        <div class="foot-cols">
+          <div class="foot-col">
+            <span>Product</span>
+            <a href="#library">Library</a>
+            <a href="#achievements">Achievements</a>
+            <a href="#big-picture">Big Picture</a>
+          </div>
+          <div class="foot-col">
+            <span>Elsewhere</span>
+            <a href="https://github.com/mananlilawala/kestrel-launcher" target="_blank" rel="noreferrer">GitHub</a>
+            <a href="https://github.com/mananlilawala/kestrel-launcher/releases" target="_blank" rel="noreferrer">Releases</a>
+            <a href="https://github.com/mananlilawala/kestrel-launcher/issues" target="_blank" rel="noreferrer">Issues</a>
+            <a href="https://github.com/mananlilawala/kestrel-launcher/releases/latest" target="_blank" rel="noreferrer">Download</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot-word" aria-hidden="true">
+        <span>KESTREL</span>
+        <i></i>
+      </div>
+
+      <div class="foot-bottom">
+        <span>&copy; 2026 Kestrel. Built for people with too many launchers.</span>
+        <span class="foot-status"><i aria-hidden="true"></i>Windows 10 / 11 &middot; x64 &middot; 0.3.0</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span class="toast-mark" aria-hidden="true"><svg viewBox="0 0 1024 1024"><use href="#i-mark"/></svg></span>
+    <span class="toast-copy" id="toastCopy">This is a sample.</span>
+    <a class="toast-link" href="https://github.com/mananlilawala/kestrel-launcher/releases/latest" target="_blank" rel="noreferrer">Get Kestrel <span aria-hidden="true">↗</span></a>
+  </div>
+
+  <script src="app.js"></script>
+</body>
 </html>

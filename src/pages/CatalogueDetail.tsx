@@ -306,13 +306,6 @@ export default function CatalogueDetail({
                 </button>
                 <button
                   type="button"
-                  className="ak-btn lg"
-                  onClick={() => setShowDownloads(true)}
-                >
-                  Download options
-                </button>
-                <button
-                  type="button"
                   className="ak-btn"
                   onClick={linkAndAdd}
                 >
@@ -323,16 +316,6 @@ export default function CatalogueDetail({
           </div>
         </div>
       </section>
-
-      <DownloadOptionsModal
-        visible={showDownloads}
-        appid={details.appid}
-        title={details.title}
-        coverUrl={details.headerImage}
-        onClose={() => setShowDownloads(false)}
-        onStarted={onOpenDownloads}
-        notify={notify}
-      />
 
       <div className="detail-grid">
         <div className="detail-main">

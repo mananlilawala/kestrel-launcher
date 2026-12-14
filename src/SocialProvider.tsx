@@ -58,8 +58,8 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const ensureProfile = useCallback(async (current: Session) => {
     if (!supabase) return null;
     const metaName =
-      (current.user.user_metadata?.display_name as string | undefined) ??
-      current.user.email?.split("@")[0] ??
+      (current.user.user_metadata?.display_name as string | undefined)?.trim() ||
+      current.user.email?.split("@")[0] ||
       "Player";
 
     const { data: existing } = await supabase
@@ -69,6 +69,19 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       .maybeSingle<KestrelProfileRow>();
 
     if (existing) {
+      // Recover accounts whose display_name was clobbered to "Player" by an earlier build.
+      if (existing.display_name === "Player" && metaName !== "Player") {
+        const restored = metaName.slice(0, 32);
+        const { error: repairError } = await supabase
+          .from("kestrel_profiles")
+          .update({ display_name: restored, updated_at: new Date().toISOString() })
+          .eq("id", existing.id);
+        if (!repairError) {
+          const next = { ...existing, display_name: restored };
+          setProfile(next);
+          return next;
+        }
+      }
       setProfile(existing);
       return existing;
     }

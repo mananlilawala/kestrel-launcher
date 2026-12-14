@@ -7,6 +7,8 @@ use crate::models::{ScannedGame, SteamGame};
 const ROOT_TAILS: &[&str] = &[
     r"Program Files\Steam\steamapps\common",
     r"Program Files (x86)\Steam\steamapps\common",
+    r"Steam\steamapps\common",
+    r"SteamLibrary\steamapps\common",
     r"Program Files\Epic Games",
     r"Program Files (x86)\Epic Games",
     r"Program Files\GOG Galaxy\Games",
@@ -17,8 +19,119 @@ const ROOT_TAILS: &[&str] = &[
     r"Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games",
     r"GOG Games",
     r"Games",
+    r"PC Games",
+    r"Repacks",
     r"XboxGames",
     r"Epic Games",
+];
+
+const SYSTEM_TOP_DIRS: &[&str] = &[
+    "$recycle.bin",
+    "$windows.~bt",
+    "$windows.~ws",
+    "system volume information",
+    "windows",
+    "windows.old",
+    "program files",
+    "program files (x86)",
+    "programdata",
+    "users",
+    "recovery",
+    "perflogs",
+    "msocache",
+    "config.msi",
+    "intel",
+    "amd",
+    "nvidia",
+    "boot",
+    "efi",
+    "temp",
+    "tmp",
+    "downloads",
+    "documents",
+    "pictures",
+    "videos",
+    "music",
+    "desktop",
+    "appdata",
+    "onedrive",
+    "node_modules",
+];
+
+/// Known non-game Steam AppIDs (utilities, wallpaper apps, benchmarks, overlays, runtimes).
+const NON_GAME_APPIDS: &[i64] = &[
+    228980,  // Steamworks Common Redistributables
+    250820,  // SteamVR
+    431960,  // Wallpaper Engine
+    993090,  // Lossless Scaling
+    388080,  // Borderless Gaming
+    367670,  // Controller Companion
+    629520,  // Soundpad
+    1366800, // Crosshair X
+    966610,  // FPS Monitor
+    223850,  // 3DMark
+    524390,  // PCMark 10
+    1905180, // OBS Studio
+    365670,  // Blender
+    431730,  // Aseprite
+    400040,  // ShareX
+    1325860, // VTube Studio
+    616720,  // Live2DViewerEX
+    1068820, // OVR Toolkit
+    1173510, // XSOverlay
+    382110,  // Virtual Desktop
+    1494460, // Desktop+
+    227260,  // DisplayFusion
+    1070560, // Steam Linux Runtime - Soldier
+    1391110, // Steam Linux Runtime - Sniper
+    1628350, // Steam Linux Runtime 3.0
+    1493710, // Proton Experimental
+    1826330, // Proton EasyAntiCheat Runtime
+];
+
+const NON_GAME_KEYWORDS: &[&str] = &[
+    "wallpaper engine",
+    "wallpaper_engine",
+    "lossless scaling",
+    "borderless gaming",
+    "controller companion",
+    "soundpad",
+    "crosshair x",
+    "crosshair v2",
+    "fps monitor",
+    "3dmark",
+    "pcmark",
+    "vrmark",
+    "obs studio",
+    "streamlabs",
+    "blender",
+    "aseprite",
+    "sharex",
+    "vtube studio",
+    "live2dviewerex",
+    "ovr toolkit",
+    "xsoverlay",
+    "virtual desktop",
+    "displayfusion",
+    "translucenttb",
+    "rainmeter",
+    "voicemeeter",
+    "voicemod",
+    "overwolf",
+    "geforce experience",
+    "msi afterburner",
+    "rivatuner",
+    "hwinfo",
+    "proton",
+    "steam linux runtime",
+    "steamvr",
+    "dedicated server",
+    "steamworks common",
+    "creation kit",
+    "modding tool",
+    "rpg maker",
+    "gamemaker",
+    "unreal engine",
 ];
 
 const SKIP_DIRS: &[&str] = &[
@@ -60,15 +173,37 @@ const SKIP_EXES: &[&str] = &[
 
 fn roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
+    let mut seen = HashSet::new();
+
     for letter in b'C'..=b'Z' {
         let drive = format!("{}:\\", letter as char);
-        if !Path::new(&drive).exists() {
+        let drive_path = Path::new(&drive);
+        if !drive_path.exists() {
             continue;
         }
         for tail in ROOT_TAILS {
-            let path = Path::new(&drive).join(tail);
+            let path = drive_path.join(tail);
             if path.is_dir() {
-                out.push(path);
+                let key = path.to_string_lossy().to_lowercase();
+                if seen.insert(key) {
+                    out.push(path);
+                }
+            }
+        }
+        // Also discover any custom `<Drive>\<AnyFolder>\steamapps\common` on every disk.
+        if let Ok(entries) = std::fs::read_dir(drive_path) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_dir() {
+                    continue;
+                }
+                let steam_common = path.join("steamapps").join("common");
+                if steam_common.is_dir() {
+                    let key = steam_common.to_string_lossy().to_lowercase();
+                    if seen.insert(key) {
+                        out.push(steam_common);
+                    }
+                }
             }
         }
     }
@@ -80,6 +215,7 @@ pub fn scan(budget_secs: u64) -> Vec<ScannedGame> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<ScannedGame> = Vec::new();
 
+    // 1. Known game library roots across every drive.
     for root in roots() {
         if Instant::now() > deadline || out.len() >= 600 {
             break;
@@ -95,6 +231,10 @@ pub fn scan(budget_secs: u64) -> Vec<ScannedGame> {
             if !dir.is_dir() {
                 continue;
             }
+            let title = pretty_name(&entry.file_name().to_string_lossy());
+            if is_non_game_app(None, &title) {
+                continue;
+            }
             let Some(exe) = best_exe(&dir, 2, deadline) else {
                 continue;
             };
@@ -105,8 +245,82 @@ pub fn scan(budget_secs: u64) -> Vec<ScannedGame> {
             out.push(ScannedGame {
                 exe_path: exe.to_string_lossy().to_string(),
                 install_dir: dir.to_string_lossy().to_string(),
-                title: pretty_name(&entry.file_name().to_string_lossy()),
+                title,
             });
+        }
+    }
+
+    // 2. Expand to custom top-level folders on every disk (skipping OS/system folders).
+    for letter in b'C'..=b'Z' {
+        if Instant::now() > deadline || out.len() >= 600 {
+            break;
+        }
+        let drive = format!("{}:\\", letter as char);
+        let drive_path = Path::new(&drive);
+        if !drive_path.exists() {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(drive_path) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if Instant::now() > deadline || out.len() >= 600 {
+                break;
+            }
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            let raw_name = entry.file_name().to_string_lossy().to_string();
+            let lower_name = raw_name.to_lowercase();
+            if lower_name.starts_with('.')
+                || lower_name.starts_with('$')
+                || SYSTEM_TOP_DIRS.contains(&lower_name.as_str())
+                || dir.join("steamapps").is_dir()
+            {
+                continue;
+            }
+            let title = pretty_name(&raw_name);
+            if is_non_game_app(None, &title) {
+                continue;
+            }
+            // Check if this top-level folder is itself a game (exe at depth 1-2)
+            // or a custom container folder holding multiple game subfolders.
+            if let Some(exe) = best_exe(&dir, 1, deadline) {
+                let key = exe.to_string_lossy().to_lowercase();
+                if seen.insert(key) {
+                    out.push(ScannedGame {
+                        exe_path: exe.to_string_lossy().to_string(),
+                        install_dir: dir.to_string_lossy().to_string(),
+                        title,
+                    });
+                }
+            } else if let Ok(sub_entries) = std::fs::read_dir(&dir) {
+                for sub in sub_entries.flatten() {
+                    if Instant::now() > deadline || out.len() >= 600 {
+                        break;
+                    }
+                    let sub_dir = sub.path();
+                    if !sub_dir.is_dir() {
+                        continue;
+                    }
+                    let sub_title = pretty_name(&sub.file_name().to_string_lossy());
+                    if is_non_game_app(None, &sub_title) {
+                        continue;
+                    }
+                    let Some(exe) = best_exe(&sub_dir, 2, deadline) else {
+                        continue;
+                    };
+                    let key = exe.to_string_lossy().to_lowercase();
+                    if seen.insert(key) {
+                        out.push(ScannedGame {
+                            exe_path: exe.to_string_lossy().to_string(),
+                            install_dir: sub_dir.to_string_lossy().to_string(),
+                            title: sub_title,
+                        });
+                    }
+                }
+            }
         }
     }
 
@@ -222,7 +436,7 @@ pub fn scan_steam() -> Vec<SteamGame> {
             let Some(folder) = vdf_value(&text, "installdir") else {
                 continue;
             };
-            if !seen.insert(appid) || is_tool(appid, &title) {
+            if !seen.insert(appid) || is_non_game_app(Some(appid), &title) {
                 continue;
             }
             let dir = apps.join("common").join(&folder);
@@ -266,15 +480,16 @@ fn vdf_value(text: &str, key: &str) -> Option<String> {
     Some(after[..end].replace("\\\\", "\\"))
 }
 
-fn is_tool(appid: i64, title: &str) -> bool {
+fn is_non_game_app(appid: Option<i64>, title: &str) -> bool {
+    if let Some(id) = appid {
+        if NON_GAME_APPIDS.contains(&id) {
+            return true;
+        }
+    }
     let lower = title.to_lowercase();
-    appid == 228980
-        || lower.contains("proton")
-        || lower.contains("steam linux runtime")
-        || lower.contains("steamvr")
-        || lower.contains("dedicated server")
-        || lower.contains("steamworks common")
+    NON_GAME_KEYWORDS.iter().any(|kw| lower.contains(kw))
         || lower.ends_with(" sdk")
+        || lower.ends_with(" server")
 }
 
 fn pretty_name(raw: &str) -> String {

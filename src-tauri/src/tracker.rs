@@ -50,12 +50,14 @@ pub fn register(game_id: i64, pid: u32, started_at: i64) {
     if let Ok(mut map) = registry().lock() {
         map.insert(game_id, RunningEntry { pid, started_at });
     }
+    crate::discord_rpc::refresh();
 }
 
 pub fn unregister(game_id: i64) {
     if let Ok(mut map) = registry().lock() {
         map.remove(&game_id);
     }
+    crate::discord_rpc::refresh();
 }
 
 pub fn running_games() -> Vec<RunningGame> {

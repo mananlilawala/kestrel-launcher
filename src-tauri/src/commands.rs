@@ -1514,12 +1514,17 @@ pub fn get_settings(state: State<AppState>) -> Res<HashMap<String, String>> {
 
 #[tauri::command]
 pub fn set_setting(state: State<AppState>, key: String, value: String) -> Res<()> {
+    let is_discord = key == "discord_rpc_enabled";
     let conn = lock(&state);
     conn.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
         params![key, value],
     )
     .map_err(err)?;
+    drop(conn);
+    if is_discord {
+        crate::discord_rpc::refresh();
+    }
     Ok(())
 }
 
@@ -1902,4 +1907,19 @@ pub fn open_download_folder(path: String) -> Res<()> {
         let _ = path;
         Err("Not supported on this OS".into())
     }
+}
+
+#[tauri::command]
+pub fn toggle_overlay(app: AppHandle) -> Res<bool> {
+    crate::overlay::toggle(&app)
+}
+
+#[tauri::command]
+pub fn overlay_state(state: State<AppState>) -> Res<crate::overlay::OverlayState> {
+    Ok(crate::overlay::get_state(&state.db))
+}
+
+#[tauri::command]
+pub fn capture_screenshot(state: State<AppState>) -> Res<String> {
+    crate::overlay::capture_screenshot(&state.db)
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSocial } from "../SocialProvider";
 import {
+  isFriendOnline,
   loadFriendFeed,
   redeemFriendCode,
   supabase,
@@ -10,14 +11,18 @@ import {
 } from "../social";
 import { formatDate } from "../format";
 import Avatar from "../components/Avatar";
+import { AchievementIcon } from "../components/AchievementIcon";
 import { CatalogueImage } from "../components/CatalogueImage";
+import { MessageIcon } from "../components/Icons";
 
 interface FriendsProps {
   notify: (message: string) => void;
   onOpenFriend?: (userId: string) => void;
+  onMessageFriend?: (userId: string) => void;
+  unreadByFriend?: Record<string, number>;
 }
 
-type StatusFilter = "all" | "ingame" | "offline";
+type StatusFilter = "all" | "ingame" | "online" | "offline";
 
 function elapsed(startedAt: string): string {
   const seconds = Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000));
@@ -38,10 +43,30 @@ interface EnrichedFriend {
   friend: FriendSummary;
   liveSession: KestrelSessionRow | null;
   lastSession: KestrelSessionRow | null;
+  isOnline: boolean;
   lastActiveIso: string | null;
 }
 
-export default function Friends({ notify, onOpenFriend }: FriendsProps) {
+function newestIso(...candidates: Array<string | null | undefined>): string | null {
+  let bestIso: string | null = null;
+  let bestMs = -Infinity;
+  for (const iso of candidates) {
+    if (!iso) continue;
+    const ms = new Date(iso).getTime();
+    if (Number.isFinite(ms) && ms > bestMs) {
+      bestMs = ms;
+      bestIso = iso;
+    }
+  }
+  return bestIso;
+}
+
+export default function Friends({
+  notify,
+  onOpenFriend,
+  onMessageFriend,
+  unreadByFriend = {},
+}: FriendsProps) {
   const { session, profile, setSharing } = useSocial();
   const [feed, setFeed] = useState<FriendFeed>({
     friends: [],
@@ -106,6 +131,11 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
         { event: "*", schema: "public", table: "kestrel_unlocks" },
         schedule
       )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "kestrel_profiles" },
+        schedule
+      )
       .subscribe();
 
     return () => {
@@ -136,25 +166,27 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
       if (!lastUnlockByUser.has(row.user_id)) lastUnlockByUser.set(row.user_id, row.unlocked_at);
     }
 
+    const now = Date.now();
     return feed.friends
       .map((friend) => {
         const liveSession = liveByUser.get(friend.id) ?? null;
         const lastSession = lastSessionByUser.get(friend.id) ?? null;
-        const lastActiveIso =
-          liveSession?.last_seen ??
-          lastSession?.ended_at ??
-          lastSession?.last_seen ??
-          lastUnlockByUser.get(friend.id) ??
-          friend.updated_at ??
-          null;
+        const isOnline = !liveSession && isFriendOnline(friend, now);
+        const lastActiveIso = newestIso(
+          liveSession?.last_seen,
+          lastSession?.ended_at ?? lastSession?.last_seen,
+          lastUnlockByUser.get(friend.id),
+          friend.updated_at
+        );
 
-        return { friend, liveSession, lastSession, lastActiveIso };
+        return { friend, liveSession, lastSession, isOnline, lastActiveIso };
       })
       .sort((a, b) => {
-        // In-game friends first, then most recently active
-        if (Boolean(a.liveSession) !== Boolean(b.liveSession)) {
-          return a.liveSession ? -1 : 1;
-        }
+        // In-game first, then online, then most recently active
+        const rank = (entry: EnrichedFriend) =>
+          entry.liveSession ? 2 : entry.isOnline ? 1 : 0;
+        const diff = rank(b) - rank(a);
+        if (diff !== 0) return diff;
         const ta = a.lastActiveIso ? new Date(a.lastActiveIso).getTime() : 0;
         const tb = b.lastActiveIso ? new Date(b.lastActiveIso).getTime() : 0;
         return tb - ta;
@@ -165,7 +197,8 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
     const q = search.trim().toLowerCase();
     return enriched.filter((entry) => {
       if (filter === "ingame" && !entry.liveSession) return false;
-      if (filter === "offline" && entry.liveSession) return false;
+      if (filter === "online" && !entry.isOnline) return false;
+      if (filter === "offline" && (entry.liveSession || entry.isOnline)) return false;
       if (!q) return true;
       return (
         entry.friend.display_name.toLowerCase().includes(q) ||
@@ -179,8 +212,12 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
     () => filtered.filter((e) => e.liveSession !== null),
     [filtered]
   );
+  const onlineFriends = useMemo(
+    () => filtered.filter((e) => e.liveSession === null && e.isOnline),
+    [filtered]
+  );
   const offlineFriends = useMemo(
-    () => filtered.filter((e) => e.liveSession === null),
+    () => filtered.filter((e) => e.liveSession === null && !e.isOnline),
     [filtered]
   );
 
@@ -252,6 +289,8 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
   }
 
   const totalInGame = enriched.filter((e) => e.liveSession !== null).length;
+  const totalOnline = enriched.filter((e) => e.isOnline).length;
+  const totalOffline = enriched.length - totalInGame - totalOnline;
 
   return (
     <div className="page friends-page">
@@ -259,8 +298,14 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
         <div>
           <h1>Friends</h1>
           <p className="subtle">
-            {totalInGame > 0
-              ? `${totalInGame} in-game · ${feed.friends.length} friend${feed.friends.length === 1 ? "" : "s"}`
+            {totalInGame > 0 || totalOnline > 0
+              ? [
+                  totalInGame > 0 ? `${totalInGame} in-game` : null,
+                  totalOnline > 0 ? `${totalOnline} online` : null,
+                  `${feed.friends.length} friend${feed.friends.length === 1 ? "" : "s"}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
               : `${feed.friends.length} friend${feed.friends.length === 1 ? "" : "s"} · Live status updates every 45s`}
           </p>
         </div>
@@ -279,7 +324,8 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
               [
                 ["all", `All ${enriched.length}`],
                 ["ingame", `In-Game ${totalInGame}`],
-                ["offline", `Offline ${enriched.length - totalInGame}`],
+                ["online", `Online ${totalOnline}`],
+                ["offline", `Offline ${totalOffline}`],
               ] as [StatusFilter, string][]
             ).map(([key, label]) => (
               <button
@@ -357,6 +403,104 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
                             <span className="live-dot" aria-hidden="true" />
                             {elapsed(liveSession!.started_at)}
                           </span>
+                          {onMessageFriend && (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              className="friend-row-msg-btn"
+                              title={`Message ${friend.display_name}`}
+                              aria-label={`Message ${friend.display_name}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onMessageFriend(friend.id);
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  onMessageFriend(friend.id);
+                                }
+                              }}
+                            >
+                              <MessageIcon size={14} />
+                              {(unreadByFriend[friend.id] ?? 0) > 0 && (
+                                <span className="friend-msg-badge">
+                                  {unreadByFriend[friend.id]}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {onlineFriends.length > 0 && (
+                <div className="friends-group">
+                  <div className="friends-group-head">
+                    <span>Online</span>
+                    <span className="friends-group-count">{onlineFriends.length}</span>
+                  </div>
+                  <div className="friends-roster-list">
+                    {onlineFriends.map(({ friend, lastSession }) => {
+                      const active = selectedId === friend.id;
+                      const subtitle = lastSession
+                        ? `Online · Last played ${lastSession.game_title}`
+                        : "Online";
+
+                      return (
+                        <button
+                          key={friend.id}
+                          type="button"
+                          className={`friend-row${active ? " active" : ""}`}
+                          onClick={() =>
+                            setSelectedId((prev) => (prev === friend.id ? null : friend.id))
+                          }
+                        >
+                          <span className="friend-avatar-wrap">
+                            <Avatar
+                              name={friend.display_name}
+                              src={friend.profile_logo}
+                              accent={friend.accent}
+                              size="md"
+                            />
+                            <span className="status-dot status-dot--online" />
+                          </span>
+                          <span className="friend-row-info">
+                            <span className="friend-row-name">{friend.display_name}</span>
+                            <span className="friend-row-status friend-row-status--online">
+                              {subtitle}
+                            </span>
+                          </span>
+                          {onMessageFriend && (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              className="friend-row-msg-btn"
+                              title={`Message ${friend.display_name}`}
+                              aria-label={`Message ${friend.display_name}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onMessageFriend(friend.id);
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  onMessageFriend(friend.id);
+                                }
+                              }}
+                            >
+                              <MessageIcon size={14} />
+                              {(unreadByFriend[friend.id] ?? 0) > 0 && (
+                                <span className="friend-msg-badge">
+                                  {unreadByFriend[friend.id]}
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -404,6 +548,33 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
                             <span className="friend-row-name">{friend.display_name}</span>
                             <span className="friend-row-status">{subtitle}</span>
                           </span>
+                          {onMessageFriend && (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              className="friend-row-msg-btn"
+                              title={`Message ${friend.display_name}`}
+                              aria-label={`Message ${friend.display_name}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onMessageFriend(friend.id);
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  onMessageFriend(friend.id);
+                                }
+                              }}
+                            >
+                              <MessageIcon size={14} />
+                              {(unreadByFriend[friend.id] ?? 0) > 0 && (
+                                <span className="friend-msg-badge">
+                                  {unreadByFriend[friend.id]}
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -490,11 +661,28 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
                   <span className="subtle tiny">
                     {selectedEntry.liveSession
                       ? `In-Game · ${selectedEntry.liveSession.game_title}`
-                      : selectedEntry.lastActiveIso
-                        ? `Last active ${relativeTime(selectedEntry.lastActiveIso)}`
-                        : "Offline"}
+                      : selectedEntry.isOnline
+                        ? "Online"
+                        : selectedEntry.lastActiveIso
+                          ? `Last active ${relativeTime(selectedEntry.lastActiveIso)}`
+                          : "Offline"}
                   </span>
                 </div>
+                {onMessageFriend && (
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    onClick={() => onMessageFriend(selectedEntry.friend.id)}
+                  >
+                    <MessageIcon size={13} />
+                    <span>Message</span>
+                    {(unreadByFriend[selectedEntry.friend.id] ?? 0) > 0 && (
+                      <span className="friend-msg-badge">
+                        {unreadByFriend[selectedEntry.friend.id]}
+                      </span>
+                    )}
+                  </button>
+                )}
                 {onOpenFriend && (
                   <button
                     type="button"
@@ -563,13 +751,11 @@ export default function Friends({ notify, onOpenFriend }: FriendsProps) {
                   return (
                     <div className="friend-feed-row" key={row.id}>
                       <span className="friend-feed-icon">
-                        {friend?.profile_logo ? (
-                          <img src={friend.profile_logo} alt="" loading="lazy" />
-                        ) : row.icon_url ? (
-                          <img src={row.icon_url} alt="" loading="lazy" />
-                        ) : (
-                          <span aria-hidden="true">★</span>
-                        )}
+                        <AchievementIcon
+                          src={row.icon_url}
+                          alt={row.title}
+                          locked={false}
+                        />
                       </span>
                       <div className="friend-feed-text">
                         <span className="friend-feed-title">{row.title}</span>

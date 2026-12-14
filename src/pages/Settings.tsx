@@ -15,7 +15,11 @@ export default function Settings({ notify }: SettingsProps) {
   const [trackExternal, setTrackExternal] = useState(true);
   const [autostart, setAutostart] = useState(false);
   const [sgdbKey, setSgdbKey] = useState("");
+  const [discordRpcEnabled, setDiscordRpcEnabled] = useState(true);
   const [toastPosition, setToastPosition] = useState("top-right");
+  const [bugOpen, setBugOpen] = useState(false);
+  const [bugTitle, setBugTitle] = useState("");
+  const [bugDetails, setBugDetails] = useState("");
   const [sources, setSources] = useState<DownloadSource[]>([]);
   const [sourceUrlInput, setSourceUrlInput] = useState("");
   const [addingSource, setAddingSource] = useState(false);
@@ -36,6 +40,8 @@ export default function Settings({ notify }: SettingsProps) {
       setTrackExternal(rawTrack !== "false" && rawTrack !== "0");
       setAutostart(await api.autostartEnabled());
       setSgdbKey(settings.steamgriddb_key ?? "");
+      const rawDiscord = settings.discord_rpc_enabled;
+      setDiscordRpcEnabled(rawDiscord !== "false" && rawDiscord !== "0");
       setToastPosition(settings.toast_position ?? "top-right");
       setSources(sourceList);
       setDownloadDir(dlDir);
@@ -205,6 +211,21 @@ export default function Settings({ notify }: SettingsProps) {
     }
   }
 
+  async function toggleDiscordRpc(next: boolean) {
+    setDiscordRpcEnabled(next);
+    try {
+      await api.setSetting("discord_rpc_enabled", next ? "true" : "false");
+      notify(
+        next
+          ? "Discord Rich Presence enabled"
+          : "Discord Rich Presence disabled"
+      );
+    } catch (error) {
+      setDiscordRpcEnabled(!next);
+      notify(String(error));
+    }
+  }
+
   async function exportLibrary() {
     try {
       const path = await save({
@@ -272,93 +293,6 @@ export default function Settings({ notify }: SettingsProps) {
           <p className="subtle">Everything lives on this machine unless you say otherwise.</p>
         </div>
       </header>
-
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>Download sources</h2>
-            <p className="subtle">
-              Kestrel ships zero built-in sources. Add your own Hydra-compatible JSON source
-              URLs to unlock download options on game pages.
-            </p>
-          </div>
-          {sources.length > 0 && (
-            <button
-              type="button"
-              className="btn ghost small"
-              onClick={() => void syncSources()}
-              disabled={syncingSources}
-            >
-              {syncingSources ? "Syncing…" : "Sync all"}
-            </button>
-          )}
-        </div>
-
-        <div className="appid-row">
-          <label htmlFor="dl-source-url">Source JSON URL</label>
-          <input
-            id="dl-source-url"
-            value={sourceUrlInput}
-            onChange={(event) => setSourceUrlInput(event.target.value)}
-            placeholder="https://example.com/source.json"
-            spellCheck={false}
-          />
-          <button
-            type="button"
-            className="btn primary small"
-            onClick={() => void addSource()}
-            disabled={addingSource || !sourceUrlInput.trim()}
-          >
-            {addingSource ? "Adding…" : "Add source"}
-          </button>
-          <button
-            type="button"
-            className="btn ghost small"
-            onClick={() => void importSourceJson()}
-          >
-            Import .json…
-          </button>
-        </div>
-
-        {sources.length === 0 ? (
-          <p className="subtle tiny" style={{ marginTop: 10 }}>
-            No download sources added yet.
-          </p>
-        ) : (
-          <div className="sources-list">
-            {sources.map((src) => (
-              <div key={src.id} className="source-item">
-                <div className="source-item-info">
-                  <div className="source-item-head">
-                    <span className="source-item-name">{src.name}</span>
-                    <span className="pill">{src.downloadCount} titles</span>
-                  </div>
-                  <span className="subtle tiny source-item-url">{src.url}</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn ghost small danger"
-                  onClick={() => void removeSource(src.id)}
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="dl-folder-row" style={{ marginTop: 14 }}>
-          <span className="subtle tiny">Download folder</span>
-          <code className="dl-folder-path">{downloadDir || "Default"}</code>
-          <button
-            type="button"
-            className="btn ghost small"
-            onClick={() => void pickDownloadFolder()}
-          >
-            Browse…
-          </button>
-        </div>
-      </section>
 
       <section className="panel">
         <div className="panel-head">
@@ -543,6 +477,7 @@ export default function Settings({ notify }: SettingsProps) {
           <li>Goldberg / GSE Saves → AppData\Goldberg SteamEmu Saves &amp; GSE Saves</li>
           <li>CODEX / RUNE / OnlineFix → Public Documents\Steam &amp; OnlineFix</li>
           <li>EMPRESS / RLD! / SKIDROW / CreamAPI / SmartSteamEmu / Razor1911</li>
+          <li>GOG (UniverseLAN) · Rockstar Social Club · Ubisoft</li>
           <li>Game folder → SteamData\user_stats.ini, 3DMGAME, ALI213, steam_settings</li>
         </ul>
       </section>
@@ -562,6 +497,27 @@ export default function Settings({ notify }: SettingsProps) {
           <li>Epic Games, GOG Games, EA Games, Origin Games, Riot Games, XboxGames</li>
           <li>Any folder named “Games” at the root of a drive</li>
         </ul>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Discord Rich Presence</h2>
+            <p className="subtle">
+              Shows what you&apos;re playing in Discord with your elapsed playtime and game
+              cover art.
+            </p>
+          </div>
+        </div>
+
+        <label className="toggle-row">
+          <input
+            type="checkbox"
+            checked={loaded ? discordRpcEnabled : true}
+            onChange={(event) => void toggleDiscordRpc(event.target.checked)}
+          />
+          <span>Share currently playing game to Discord</span>
+        </label>
       </section>
 
       <section className="panel">
@@ -619,14 +575,119 @@ export default function Settings({ notify }: SettingsProps) {
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>About Kestrel</h2>
+            <h2>In-Game Overlay (Alt + K)</h2>
             <p className="subtle">
-              Version 0.2.0 · Rust core, Tauri shell. Idle cost is a single SQLite
-              connection; nothing polls while you are not playing.
+              Press <code>Alt + K</code> while playing to open a lightweight HUD with live
+              session playtime, achievement progress, and one-click PNG screenshots saved to{" "}
+              <code>Pictures\Kestrel\Screenshots</code>.
             </p>
+          </div>
+          <div className="head-actions">
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => void api.toggleOverlay().catch((e) => notify(String(e)))}
+            >
+              Toggle Overlay
+            </button>
           </div>
         </div>
       </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>About Kestrel</h2>
+            <p className="subtle">
+              Version 0.3.0 · Rust core, Tauri shell. Idle cost is a single SQLite
+              connection; nothing polls while you are not playing.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => setBugOpen(true)}
+          >
+            Report a bug
+          </button>
+        </div>
+      </section>
+
+      {bugOpen && (
+        <div className="modal-overlay" onClick={() => setBugOpen(false)}>
+          <div className="modal" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
+              <div>
+                <h2>Report a bug</h2>
+                <p className="subtle">
+                  Copies a formatted report with sanitized Kestrel v0.3.0 diagnostics.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setBugOpen(false)}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <input
+                className="settings-input"
+                type="text"
+                value={bugTitle}
+                onChange={(e) => setBugTitle(e.target.value)}
+                placeholder="Short summary (e.g. Overlay doesn't open in fullscreen)"
+              />
+              <textarea
+                className="settings-input"
+                rows={5}
+                value={bugDetails}
+                onChange={(e) => setBugDetails(e.target.value)}
+                placeholder="What happened, and how can we reproduce it?"
+                style={{ resize: "vertical", minHeight: 96 }}
+              />
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => setBugOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    const report = [
+                      `### ${bugTitle.trim() || "Bug Report"}`,
+                      "",
+                      bugDetails.trim() || "(No details provided)",
+                      "",
+                      "---",
+                      `Kestrel: v0.3.0`,
+                      `Platform: ${navigator.userAgent}`,
+                      `Timestamp: ${new Date().toISOString()}`,
+                    ].join("\n");
+                    void navigator.clipboard.writeText(report).then(
+                      () => {
+                        notify("Bug report copied to clipboard");
+                        setBugOpen(false);
+                        setBugTitle("");
+                        setBugDetails("");
+                      },
+                      () => notify("Could not access clipboard")
+                    );
+                  }}
+                >
+                  Copy report
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

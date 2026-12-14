@@ -158,4 +158,15 @@ export const api = {
   cancelDownload: (id: number) => invoke<void>("cancel_download", { id }),
   openDownloadFolder: (path: string) =>
     invoke<void>("open_download_folder", { path }),
+
+  toggleOverlay: () => invoke<boolean>("toggle_overlay"),
+  overlayState: () =>
+    invoke<{
+      gameId: number | null;
+      gameTitle: string | null;
+      startedAt: number | null;
+      unlockedCount: number;
+      totalCount: number;
+    }>("overlay_state"),
+  captureScreenshot: () => invoke<string>("capture_screenshot"),
 };

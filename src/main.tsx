@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import OverlayView from "./Overlay";
 import { SocialProvider } from "./SocialProvider";
 import "./styles.css";
 import "./theme.css";
@@ -31,12 +32,16 @@ function AchievementToastView() {
   );
 }
 
-const isToast = new URLSearchParams(window.location.search).get("toast") === "1";
+const params = new URLSearchParams(window.location.search);
+const isToast = params.get("toast") === "1";
+const isOverlay = params.get("overlay") === "1";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {isToast ? (
       <AchievementToastView />
+    ) : isOverlay ? (
+      <OverlayView />
     ) : (
       <SocialProvider>
         <App />

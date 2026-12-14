@@ -22,6 +22,8 @@ import AuthScreen from "./components/AuthScreen";
 import { DetailSkeleton } from "./components/DetailSkeleton";
 import { useSocial } from "./SocialProvider";
 import { useActivitySync } from "./hooks/useActivitySync";
+import { useUnreadMessages } from "./hooks/useUnreadMessages";
+import Avatar from "./components/Avatar";
 
 export type Route =
   | { page: "home" }
@@ -33,7 +35,7 @@ export type Route =
   | { page: "profile" }
   | { page: "friends" }
   | { page: "friend"; userId: string }
-  | { page: "messages" }
+  | { page: "messages"; friendId?: string }
   | { page: "settings" };
 
 export default function App() {
@@ -49,9 +51,13 @@ export default function App() {
   const [bigPicture, setBigPicture] = useState(false);
   const [points, setPoints] = useState(0);
   const [dlSummary, setDlSummary] = useState({ count: 0, speedBps: 0 });
+  const [activeChatFriendId, setActiveChatFriendId] = useState<string | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
 
   const route = history[historyIndex] ?? { page: "home" };
+  const { unreadByFriend, totalUnread, popup, dismissPopup } = useUnreadMessages(
+    route.page === "messages" ? activeChatFriendId : null
+  );
 
   const navigate = useCallback((next: Route) => {
     setHistory((prev) => {
@@ -218,14 +224,30 @@ export default function App() {
   const activeProfile = profiles.find((profile) => profile.id === activeId) ?? null;
   const runningIds = new Set(running.map((r) => r.gameId));
 
-  // The shared display name follows the active Kestrel profile, so friends see
-  // "pelke" rather than whatever the signup form captured.
+  // Keep the shared display name in sync with the active Kestrel profile, but
+  // never overwrite a real account name with a fresh install's "Player" default.
   useEffect(() => {
-    const name = activeProfile?.name.trim();
-    if (!social.session || !social.profile || !name) return;
-    if (social.profile.display_name === name) return;
-    void social.updateDisplayName(name).catch(() => undefined);
-  }, [activeProfile?.name, social]);
+    const localName = activeProfile?.name.trim();
+    const socialName = social.profile?.display_name.trim();
+    if (!social.session || !social.profile || !activeProfile || !localName) return;
+
+    if (localName === "Player" && socialName && socialName !== "Player") {
+      void api
+        .updateProfile(
+          activeProfile.id,
+          socialName,
+          activeProfile.accent,
+          activeProfile.avatar,
+          activeProfile.bio
+        )
+        .then(() => refresh())
+        .catch(() => undefined);
+      return;
+    }
+
+    if (localName === "Player" || socialName === localName) return;
+    void social.updateDisplayName(localName).catch(() => undefined);
+  }, [activeProfile, refresh, social]);
 
   if (!ready || social.status === "loading") {
     return (
@@ -269,6 +291,7 @@ export default function App() {
           games={games}
           runningIds={runningIds}
           activeDownloadCount={dlSummary.count}
+          unreadMessages={totalUnread}
           route={route}
           onNavigate={navigate}
           onBigPicture={() => setBigPicture(true)}
@@ -323,7 +346,6 @@ export default function App() {
               libraryGames={games}
               onBack={goBack}
               onOpenLibraryGame={(id) => navigate({ page: "game", id })}
-              onOpenDownloads={() => navigate({ page: "downloads" })}
               onChanged={refresh}
               notify={notify}
             />
@@ -347,7 +369,6 @@ export default function App() {
               running={running.find((item) => item.gameId === route.id) ?? null}
               onStop={stopGame}
               onBack={() => navigate({ page: "library" })}
-              onOpenDownloads={() => navigate({ page: "downloads" })}
               onChanged={refresh}
               notify={notify}
             />
@@ -364,12 +385,12 @@ export default function App() {
             />
           )}
 
-          {route.page === "downloads" && <Downloads notify={notify} />}
-
           {route.page === "friends" && (
             <Friends
               notify={notify}
+              unreadByFriend={unreadByFriend}
               onOpenFriend={(userId) => navigate({ page: "friend", userId })}
+              onMessageFriend={(userId) => navigate({ page: "messages", friendId: userId })}
             />
           )}
 
@@ -377,11 +398,19 @@ export default function App() {
             <FriendProfilePage
               userId={route.userId}
               onBack={() => navigate({ page: "friends" })}
+              onMessage={(userId) => navigate({ page: "messages", friendId: userId })}
               notify={notify}
             />
           )}
 
-          {route.page === "messages" && <Messages notify={notify} />}
+          {route.page === "messages" && (
+            <Messages
+              notify={notify}
+              initialFriendId={route.friendId}
+              unreadByFriend={unreadByFriend}
+              onActiveFriendChange={setActiveChatFriendId}
+            />
+          )}
 
           {route.page === "settings" && <Settings notify={notify} />}
           </Suspense>
@@ -401,6 +430,45 @@ export default function App() {
           }}
           onExit={() => setBigPicture(false)}
         />
+      )}
+
+      {popup && (
+        <div
+          className="msg-overlay-toast"
+          role="status"
+          aria-live="polite"
+          onClick={() => {
+            const targetId = popup.friendId;
+            dismissPopup();
+            navigate({ page: "messages", friendId: targetId });
+          }}
+        >
+          <Avatar
+            name={popup.name}
+            src={popup.avatar}
+            accent={popup.accent}
+            size="md"
+          />
+          <div className="msg-overlay-body">
+            <span className="msg-overlay-name">{popup.name}</span>
+            <span className="msg-overlay-sub">
+              {popup.count === 1
+                ? "Sent you a message"
+                : `Sent you ${popup.count} messages`}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="msg-overlay-close"
+            aria-label="Dismiss notification"
+            onClick={(event) => {
+              event.stopPropagation();
+              dismissPopup();
+            }}
+          >
+            ×
+          </button>
+        </div>
       )}
 
       {toast && <div className="toast">{toast}</div>}

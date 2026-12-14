@@ -53,6 +53,9 @@ pub enum CrackerSource {
     SmartSteamEmu,
     Rle,
     Razor1911,
+    UniverseLan,
+    Ubisoft,
+    Rockstar,
     SteamCache,
 }
 
@@ -601,7 +604,62 @@ pub fn find_achievement_files(
                 CrackerSource::Razor1911,
                 ad.join(".1911").join(oid).join("achievement"),
             );
+            // GOG UniverseLAN
+            push_if_exists(
+                CrackerSource::UniverseLan,
+                ad.join("UniverseLAN").join(oid).join("achievements.json"),
+            );
+            // Goldberg Social Club (Rockstar)
+            push_if_exists(
+                CrackerSource::Rockstar,
+                ad.join("Goldberg SocialClub Emu Saves").join(oid).join("achievements.json"),
+            );
+            // Ubisoft
+            push_if_exists(
+                CrackerSource::Ubisoft,
+                ad.join("Ubisoft").join(oid).join("achievements.ini"),
+            );
         }
+
+        if let Some(lad) = &local_app_data {
+            push_if_exists(
+                CrackerSource::UniverseLan,
+                lad.join("UniverseLAN").join(oid).join("achievements.json"),
+            );
+        }
+
+        // Ubisoft (ProgramData)
+        push_if_exists(
+            CrackerSource::Ubisoft,
+            program_data.join("Ubisoft").join(oid).join("achievements.ini"),
+        );
+
+        // Rockstar Social Club profiles (Documents\Rockstar Games\Social Club\Profiles\*\)
+        if let Some(docs) = &documents {
+            let sc_profiles = docs.join("Rockstar Games").join("Social Club").join("Profiles");
+            if let Ok(profiles) = fs::read_dir(&sc_profiles) {
+                for profile in profiles.flatten() {
+                    if profile.path().is_dir() {
+                        push_if_exists(
+                            CrackerSource::Rockstar,
+                            profile.path().join(oid).join("achievements.json"),
+                        );
+                        push_if_exists(
+                            CrackerSource::Rockstar,
+                            profile.path().join(oid).join("achievements.ini"),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // UniverseLAN root fallback
+    if let Some(ad) = &app_data {
+        push_if_exists(
+            CrackerSource::UniverseLan,
+            ad.join("UniverseLAN").join("achievements.json"),
+        );
     }
 
     // Game-directory relative achievement files
@@ -714,8 +772,22 @@ pub fn parse_achievement_file(path: &Path, source: CrackerSource) -> Vec<LocalUn
     };
 
     let parsed = match source {
-        CrackerSource::Codex | CrackerSource::Rune | CrackerSource::SmartSteamEmu | CrackerSource::Rle => {
+        CrackerSource::Codex
+        | CrackerSource::Rune
+        | CrackerSource::SmartSteamEmu
+        | CrackerSource::Rle
+        | CrackerSource::Ubisoft => {
             parse_ini_default(&parse_ini(&content), "Achieved", "UnlockTime")
+        }
+        CrackerSource::Rockstar => {
+            if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                parse_goldberg_json(&content)
+            } else {
+                parse_ini_default(&parse_ini(&content), "Achieved", "UnlockTime")
+            }
+        }
+        CrackerSource::Goldberg | CrackerSource::Empress | CrackerSource::UniverseLan => {
+            parse_goldberg_json(&content)
         }
         CrackerSource::Ali213 => {
             parse_ini_default(&parse_ini(&content), "HaveAchieved", "HaveAchievedTime")
@@ -726,7 +798,6 @@ pub fn parse_achievement_file(path: &Path, source: CrackerSource) -> Vec<LocalUn
         CrackerSource::Rld => parse_rld(&parse_ini(&content)),
         CrackerSource::ThreeDm => parse_3dm(&parse_ini(&content)),
         CrackerSource::UserStats => parse_user_stats(&parse_ini(&content)),
-        CrackerSource::Goldberg | CrackerSource::Empress => parse_goldberg_json(&content),
         CrackerSource::Razor1911 => parse_razor1911(&content),
         CrackerSource::SteamCache => parse_steam_cache_json(&content),
         CrackerSource::Flt => Vec::new(),
