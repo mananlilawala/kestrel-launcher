@@ -44,8 +44,117 @@ fn open_or_focus_main(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(windows)]
+mod win_single {
+    use std::ffi::c_void;
+    pub type Handle = *mut c_void;
+    pub const INVALID_HANDLE: Handle = -1isize as Handle;
+    pub const ERROR_ALREADY_EXISTS: u32 = 183;
+    pub const PIPE_ACCESS_INBOUND: u32 = 0x0000_0001;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        pub fn CreateMutexW(lpMutexAttributes: *const c_void, bInitialOwner: i32, lpName: *const u16) -> Handle;
+        pub fn GetLastError() -> u32;
+        pub fn CloseHandle(hObject: Handle) -> i32;
+        pub fn CreateNamedPipeW(
+            lpName: *const u16,
+            dwOpenMode: u32,
+            dwPipeMode: u32,
+            nMaxInstances: u32,
+            nOutBufferSize: u32,
+            nInBufferSize: u32,
+            nDefaultTimeOut: u32,
+            lpSecurityAttributes: *const c_void,
+        ) -> Handle;
+        pub fn ConnectNamedPipe(hNamedPipe: Handle, lpOverlapped: *mut c_void) -> i32;
+        pub fn DisconnectNamedPipe(hNamedPipe: Handle) -> i32;
+    }
+}
+
+#[cfg(windows)]
+fn to_wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(windows)]
+struct SingleInstanceGuard(win_single::Handle);
+
+#[cfg(windows)]
+impl Drop for SingleInstanceGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { win_single::CloseHandle(self.0) };
+        }
+    }
+}
+
+#[cfg(windows)]
+fn acquire_single_instance() -> Option<SingleInstanceGuard> {
+    use std::io::Write;
+    let name = to_wide(r"Local\KestrelLauncherSingleInstance");
+    let handle = unsafe { win_single::CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+    if handle.is_null() {
+        return None;
+    }
+    if unsafe { win_single::GetLastError() } == win_single::ERROR_ALREADY_EXISTS {
+        for _ in 0..8 {
+            if let Ok(mut pipe) = std::fs::OpenOptions::new()
+                .write(true)
+                .open(r"\\.\pipe\kestrel-single-instance")
+            {
+                let _ = pipe.write_all(b"SHOW\n");
+                let _ = pipe.flush();
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        unsafe { win_single::CloseHandle(handle) };
+        std::process::exit(0);
+    }
+    Some(SingleInstanceGuard(handle))
+}
+
+#[cfg(windows)]
+fn start_single_instance_listener(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let pipe_name = to_wide(r"\\.\pipe\kestrel-single-instance");
+
+        loop {
+            let pipe = unsafe {
+                win_single::CreateNamedPipeW(
+                    pipe_name.as_ptr(),
+                    win_single::PIPE_ACCESS_INBOUND,
+                    0,
+                    4,
+                    0,
+                    256,
+                    0,
+                    std::ptr::null(),
+                )
+            };
+            if pipe == win_single::INVALID_HANDLE || pipe.is_null() {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                continue;
+            }
+
+            let connected = unsafe { win_single::ConnectNamedPipe(pipe, std::ptr::null_mut()) };
+            if connected != 0 {
+                open_or_focus_main(&app);
+            }
+            unsafe {
+                win_single::DisconnectNamedPipe(pipe);
+                win_single::CloseHandle(pipe);
+            }
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    let _instance_guard = acquire_single_instance();
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -69,6 +178,9 @@ pub fn run() {
             discord_rpc::start(db_arc);
             // Global Alt + K hotkey for the in-game overlay
             overlay::start_hotkey_listener(app.handle().clone());
+            // Wake existing instance when user launches Kestrel a second time
+            #[cfg(windows)]
+            start_single_instance_listener(app.handle().clone());
 
             // System tray icon so closing the window keeps Kestrel in the tray at minimal RAM
             let open_item = MenuItem::with_id(app, "open", "Open Kestrel", true, None::<&str>)?;

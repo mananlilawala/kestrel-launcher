@@ -175,5 +175,26 @@ pub fn ensure_defaults(conn: &Connection) -> rusqlite::Result<()> {
         )?;
     }
 
+    // Remove previously-imported non-game utilities/software (e.g. Wallpaper Engine).
+    let mut non_game_ids: Vec<i64> = Vec::new();
+    if let Ok(mut stmt) = conn.prepare("SELECT id, appid, title FROM games") {
+        if let Ok(rows) = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, Option<i64>>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        }) {
+            for (id, appid, title) in rows.flatten() {
+                if crate::scanner::is_non_game_app(appid, &title) {
+                    non_game_ids.push(id);
+                }
+            }
+        }
+    }
+    for id in non_game_ids {
+        let _ = conn.execute("DELETE FROM games WHERE id = ?1", params![id]);
+    }
+
     Ok(())
 }
